@@ -24,6 +24,12 @@ export function duration(ms: number) {
   const { reduce, system } = motion.getState()
   return codexView && (reduce || system) ? 0 : ms
 }
+export function onCanvasInteraction(stop: () => void) {
+  const input = new AbortController()
+  for (const event of ['pointerdown', 'wheel', 'keydown'])
+    window.addEventListener(event, stop, { capture: true, signal: input.signal })
+  return input
+}
 const pending = new Set<Animation>()
 if (codexView)
   motion.subscribe(({ reduce, system }) => {
@@ -34,10 +40,11 @@ export function play(
   keyframes: Keyframe[],
   ms: number,
   delay = 0,
+  easing = 'cubic-bezier(.2,.72,.22,1)',
 ) {
   if (!codexView || !element?.animate || !duration(ms)) return
   const result = element.animate(keyframes, {
-    easing: 'cubic-bezier(.2,.72,.22,1)',
+    easing,
     duration: ms,
     delay,
     fill: 'backwards',

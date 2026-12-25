@@ -491,8 +491,22 @@ try {
   await marked.getByRole('heading').waitFor()
   await button('当前会话').click()
   await page.waitForTimeout(340)
+  await page.evaluate(() => {
+    const probe = new MutationObserver(() => {
+      const frame = document.querySelector('.conversation-reveal')
+      if (!frame) return
+      window.chatReveal =
+        !document.querySelector('.mapBox,.fold-departures,[data-card]') &&
+        getComputedStyle(frame).pointerEvents === 'none' &&
+        frame.getAttribute('aria-hidden') === 'true' &&
+        frame.getAnimations().length > 0
+      probe.disconnect()
+    })
+    probe.observe(document.querySelector('main'), { childList: true })
+  })
   await card(neighbor.title).dblclick()
   await page.locator('.drawer').getByText('只读取这一段', { exact: true }).waitFor()
+  assert(await page.evaluate(() => window.chatReveal))
   assert.equal(await back.getAttribute('data-thread'), neighbor.id)
   await page.locator('.drawer textarea').fill('还没写完的草稿')
   await folder('工作室改造').click()
@@ -509,9 +523,20 @@ try {
   )
   assert.equal(await back.getAttribute('data-thread'), '')
   await enter(neighbor.id)
+  const previousCamera = await viewport()
   await card(neighbor.title).dblclick()
   await page.locator('.drawer textarea').waitFor()
   assert.equal(await page.locator('.drawer textarea').inputValue(), '还没写完的草稿')
+  await button('返回画布').click()
+  await card(neighbor.title).waitFor()
+  await page.waitForFunction(
+    () => !!document.querySelector('.current .locate-ring')?.getAnimations().length,
+  )
+  assert.equal(await page.locator('.drawer,.conversation-reveal,.fold-departures').count(), 0)
+  assert.equal(await viewport(), previousCamera)
+  console.log(
+    'PASS conversation reveal without map controls, draft preserved, camera and card restored',
+  )
   assert.deepEqual([...new Set(bodies)], [neighbor.id])
   await enter(selected.id)
   await page.getByTitle('切换界面').click()

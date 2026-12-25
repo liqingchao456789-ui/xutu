@@ -555,7 +555,7 @@ function Help() {
         <>
           <b>自动靠拢和视图书签</b>
           <div>
-            收起项目后，周围的项目会靠拢，重新展开时自动让出位置。要保持各项目的位置固定，在右下角「整理选项」里关闭「折叠时自动靠拢」。在顶部「切换界面」里可以开启「减少动效」。
+            收起项目后，周围的项目会靠拢，重新展开时自动让出位置。要保持各项目的位置固定，在右下角「整理选项」里关闭「折叠时自动靠拢」。双击会话卡展开对话，返回时原卡片会短暂亮起。在顶部「切换界面」里可以开启「减少动效」。
           </div>
           <div>
             按 B
@@ -622,7 +622,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 {codexView ? '1.13' : '1.12'} · 基于{' '}
+        叙图 {codexView ? '1.13.1' : '1.12'} · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}

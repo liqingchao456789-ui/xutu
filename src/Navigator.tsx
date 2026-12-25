@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
 import { codexView, widget } from './host'
-import { motion, setReduceMotion } from './codexMotion'
+import { duration, motion, play, setReduceMotion } from './codexMotion'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
 import {
@@ -97,6 +97,43 @@ function visitProject(id: string) {
   }
   if (isTreeFolded(id)) setTreeFolded(id, false)
   return true
+}
+
+function TreeBranch({ folded, children }: { folded: boolean; children: () => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const previous = useRef(folded)
+  const [present, setPresent] = useState(!folded)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (folded === previous.current) return
+    previous.current = folded
+    if (!codexView) return
+    if (!element || !duration(1)) return setPresent(!folded)
+    // Cap travel at the viewport for very long session lists.
+    const limit = element.closest('.project-tree')?.clientHeight ?? element.scrollHeight
+    const height = Math.min(element.scrollHeight, limit + 40) + 'px'
+    const full = { maxHeight: height, opacity: 1 }
+    const empty = { maxHeight: '0px', opacity: 0 }
+    const a = play(element, folded ? [full, empty] : [empty, full], folded ? 158 : 198)
+    if (!a) return setPresent(!folded)
+    if (!folded) setPresent(true)
+    let current = true
+    const finish = () => {
+      if (current && folded) setPresent(false)
+    }
+    void a.finished.then(finish, finish)
+    return () => {
+      current = false
+      a.cancel()
+    }
+  }, [folded])
+  if (!codexView) return folded ? null : <div className="tree">{children()}</div>
+  if (folded && !present) return null
+  return (
+    <div ref={ref} className="tree" inert={folded} aria-hidden={folded}>
+      {children()}
+    </div>
+  )
 }
 
 function ProjectTree() {
@@ -226,18 +263,20 @@ function ProjectTree() {
                   <Plus size={15} />
                 </button>
               </div>
-              {!folded && (
-                <div className="tree">
-                  {!items.length && <div className="tree-empty">暂无会话</div>}
-                  {sessions.map(row)}
-                  {memories.length > 0 && (
-                    <>
-                      <div className="tree-memory-heading">记忆 · {memories.length}</div>
-                      {memories.map(row)}
-                    </>
-                  )}
-                </div>
-              )}
+              <TreeBranch folded={folded}>
+                {() => (
+                  <>
+                    {!items.length && <div className="tree-empty">暂无会话</div>}
+                    {sessions.map(row)}
+                    {memories.length > 0 && (
+                      <>
+                        <div className="tree-memory-heading">记忆 · {memories.length}</div>
+                        {memories.map(row)}
+                      </>
+                    )}
+                  </>
+                )}
+              </TreeBranch>
             </section>
           )
         })}

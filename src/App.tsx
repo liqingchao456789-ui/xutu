@@ -3,6 +3,7 @@ import { observeThreads } from './nativeThreads'
 import { watchCatalog } from './catalog'
 import { CatalogBar, DiscoveryMenuItem } from './CatalogBar'
 import { motion } from './codexMotion'
+import { useConversationMotion } from './useConversationMotion'
 import './codexMotion.css'
 import { plugin, widget, codexView } from './host'
 import { PluginActions } from './PluginActions'
@@ -325,6 +326,7 @@ function Explorer() {
 }
 export default function App() {
   const { list, active, toast, search, menu, popup: target } = view()
+  const main = useConversationMotion(active)
   const { style: theme, nav: mapNav, chatNav } = skin()
   const nav = active ? chatNav : mapNav
   const style = active ? 'chat' : theme
@@ -429,7 +431,7 @@ export default function App() {
       <div className="desk">
         <Header />
         {!plugin && <CatalogBar />}
-        <main>
+        <main ref={main}>
           {active ? (
             <>
               <Drawer key={active} id={active} />

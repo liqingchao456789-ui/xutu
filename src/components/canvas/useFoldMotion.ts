@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { noShifts } from '../../folds'
-import { motion, play } from '../../codexMotion'
+import { motion, onCanvasInteraction, play } from '../../codexMotion'
 import type { Shifts } from '../../utils/foldLayout'
 import type { ChatNode, TopicEdge } from '../../types/flow'
 import { owner } from '../../utils/projectGraph'
+import { crossesViewport } from '../../utils/cardMotion'
 
 // On large maps, repeatedly reconciling every node and SVG route costs
 // more than a frame. Translate the already rendered groups together.
@@ -12,23 +13,34 @@ function slideGroups(
   nodes: ChatNode[],
   edges: TopicEdge[],
   distances: Shifts,
+  delay: number,
 ) {
   const running: Animation[] = []
-  const frame = requestAnimationFrame(() => {
-    if (!box.isConnected) return
+  // Apply the inverse offset in the same rendering opportunity as the
+  // layout update. Deferring by a frame can expose the end position first.
+  const input = onCanvasInteraction(stop)
+  queueMicrotask(() => {
+    if (!box.isConnected || input.signal.aborted) return
     const groups = new Map(nodes.map((n) => [n.id, owner(n)]))
     const links = new Map(edges.map((e) => [e.id, e]))
-    function move(el: Element, id: string) {
+    const screen = box.getBoundingClientRect()
+    const viewport = box.querySelector('.react-flow__viewport')
+    const zoom = viewport ? new DOMMatrix(getComputedStyle(viewport).transform).a : 1
+    const moves: [Element, string][] = []
+    function move(el: Element, id: string, mini = false) {
       const d = distances.get(id)
       if (!d) return
-      const a = play(el, [{ translate: d.x + 'px ' + d.y + 'px' }, { translate: '0 0' }], 215)
-      if (a) running.push(a)
+      if (!mini && !crossesViewport(el.getBoundingClientRect(), screen, d.x * zoom, d.y * zoom))
+        return
+      moves.push([el, d.x + 'px ' + d.y + 'px'])
     }
     for (const card of box.querySelectorAll<HTMLElement>('.react-flow__node')) {
       move(card, groups.get(card.dataset.id!)!)
     }
     // React Flow draws the mini-map in the order of the visible nodes.
-    box.querySelectorAll('.react-flow__minimap-node').forEach((el, i) => move(el, owner(nodes[i])))
+    box
+      .querySelectorAll('.react-flow__minimap-node')
+      .forEach((el, i) => move(el, owner(nodes[i]), true))
     for (const line of box.querySelectorAll<HTMLElement>('.react-flow__edge,[data-edge-key]')) {
       const e = links.get(line.dataset.edgeKey ?? line.dataset.id!)
       if (!e) continue
@@ -37,9 +49,14 @@ function slideGroups(
       if (source === target) move(line, source)
       else if (distances.has(source) || distances.has(target)) {
         // A cross-project curve changes shape as well as position.
-        const a = play(line, [{ opacity: 0 }, { opacity: 1 }], 145, 90)
+        const a = play(line, [{ opacity: 0 }, { opacity: 1 }], 145, 68 + delay)
         if (a) running.push(a)
       }
+    }
+    // Finish geometry reads before starting translations on visible elements.
+    for (const [el, translate] of moves) {
+      const a = play(el, [{ translate }, { translate: '0 0' }], 205, delay)
+      if (a) running.push(a)
     }
     // Distributed overview labels have screen-space positions of their own.
     const labels = play(
@@ -51,15 +68,13 @@ function slideGroups(
     void Promise.allSettled(running.map((a) => a.finished)).then(release)
   })
   function release() {
-    window.removeEventListener('pointerdown', stop, true)
+    input.abort()
     running.length = 0
   }
   function stop() {
-    cancelAnimationFrame(frame)
     for (const a of running) a.cancel()
     release()
   }
-  window.addEventListener('pointerdown', stop, true)
   return stop
 }
 
@@ -71,11 +86,17 @@ export function useFoldMotion(
   box: RefObject<HTMLDivElement | null>,
   nodes: ChatNode[],
   edges: TopicEdge[],
+  foldedCount: number,
 ) {
   const { reduce, system } = motion()
   const current = useRef(target)
+  const previousCount = useRef(foldedCount)
   const [delta, setDelta] = useState<Shifts>(noShifts)
   useLayoutEffect(() => {
+    // Let the disappearing faces clear the lane before the other projects
+    // use it. Expanding projects need the space immediately.
+    const delay = foldedCount > previousCount.current ? 82 : 0
+    previousCount.current = foldedCount
     const previous = current.current
     const finish = () => {
       current.current = target
@@ -99,11 +120,15 @@ export function useFoldMotion(
     }
     if (nodes.length > 90 && box.current) {
       finish()
-      return slideGroups(box.current, nodes, edges, distances)
+      return slideGroups(box.current, nodes, edges, distances, delay)
     }
     let frame = 0
-    const started = performance.now()
+    const started = performance.now() + delay
     function draw(now: number) {
+      if (now < started && frame) {
+        frame = requestAnimationFrame(draw)
+        return
+      }
       const progress = Math.max(0, (now - started) / 188)
       if (progress >= 1) {
         stop()
@@ -125,15 +150,15 @@ export function useFoldMotion(
     }
     function cancel() {
       cancelAnimationFrame(frame)
-      window.removeEventListener('pointerdown', stop, true)
+      input.abort()
     }
     function stop() {
       cancel()
       finish()
     }
-    window.addEventListener('pointerdown', stop, true)
+    const input = onCanvasInteraction(stop)
     draw(started)
     return cancel
-  }, [target, animate, reduce, system])
+  }, [target, animate, reduce, system, foldedCount])
   return delta
 }

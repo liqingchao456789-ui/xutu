@@ -89,23 +89,43 @@ struct Navigation {
                       if (!same || !hit || row.getAttribute('aria-expanded') !== hit.getAttribute('aria-expanded')) return false
                       if (visible !== (row.getAttribute('aria-expanded') === 'true')) return false
                       if (visible !== (state === '已展开')) return false
-                      if (visible) row.click()
-                      else if (state === '已折叠') hit.click()
-                      else return false
+                      const motion = document.querySelector('.app').dataset.codexMotion === 'full'
+                      if (visible) {
+                        row.click()
+                        const layer = document.querySelector('.fold-departures')
+                        if (!motion) return !layer
+                        return !!layer?.inert && layer.getAttribute('aria-hidden') === 'true'
+                          && !layer.querySelector('[data-card],button,.react-flow__handle')
+                          && !!layer.querySelector('div')?.getAnimations().length
+                      }
+                      if (state !== '已折叠') return false
+                      window.sawArrival = !motion
+                      const observer = new MutationObserver(() => {
+                        const node = document.querySelector('[data-codex-current]')?.closest('.react-flow__node')
+                        if (!node) return
+                        observer.disconnect()
+                        queueMicrotask(() => {
+                          window.sawArrival = window.sawArrival || node.getAnimations().some(a =>
+                            a.effect.getKeyframes().some(frame => frame.translate && Number(frame.opacity) === 0))
+                        })
+                      })
+                      observer.observe(document.querySelector('.react-flow__nodes'), { childList: true })
+                      hit.click()
                       return true
                     })()
                     """
                     for step in 0..<2 {
                         let changed = try? await web.evaluateJavaScript(group) as? Bool
                         guard changed == true else {print("project status inconsistent",step);exit(6)}
-                        try? await Task.sleep(nanoseconds: 340_000_000)
+                        try? await Task.sleep(nanoseconds: 450_000_000)
                     }
                     let restored = try? await web.evaluateJavaScript("""
                         !!document.querySelector('article[data-codex-current]')
+                          && window.sawArrival && !document.querySelector('.fold-departures,.tree[inert]')
                           && document.querySelector('header .title-btn em')?.textContent === '已展开'
                     """) as? Bool
                     guard restored == true else {print("project card did not reopen");exit(7)}
-                    print("PASS WebKit project header, collapse from tree and expand from root")
+                    print("PASS WebKit project header, inert fold, animated arrival and layer cleanup")
                     let steps = [
                         "document.querySelector('.open-places').click()",
                         "document.querySelector('.places-panel .place-add').click()",

@@ -61,6 +61,40 @@ export async function exerciseViews({
   const before = await graph()
   const original = await pos(root)
   const far = await distance()
+  // Sample real Web Animations before they finish, independently of the
+  // speed of the test runner. Do not extend motion timings for the test.
+  await page.evaluate(() => {
+    const seen = new Set()
+    let frame
+    function sample() {
+      const layer = document.querySelector('.fold-departures')
+      if (
+        layer &&
+        layer.inert &&
+        layer.getAttribute('aria-hidden') === 'true' &&
+        getComputedStyle(layer).pointerEvents === 'none' &&
+        !layer.querySelector('[data-card],[data-owner],.react-flow__handle,button,[id]')
+      )
+        seen.add('inert')
+      for (const a of document.getAnimations()) {
+        const el = a.effect?.target
+        if (!el || a.constructor !== Animation) continue
+        const frames = a.effect.getKeyframes()
+        if (el.matches('.fold-departures > div') && frames.at(-1).opacity === '0') seen.add('exit')
+        if (el.matches('.react-flow__node') && frames[0].translate && frames[0].opacity === '0')
+          seen.add('entry')
+        if (el.matches('.react-flow__edge-path') && frames[0].opacity === '0') seen.add('wire')
+        if (el.matches('.project-tree .tree') && frames[0].maxHeight) seen.add('tree')
+      }
+      frame = requestAnimationFrame(sample)
+    }
+    sample()
+    window.finishDisclosureTest = () => {
+      cancelAnimationFrame(frame)
+      delete window.finishDisclosureTest
+      return [...seen].sort()
+    }
+  })
   await toggle()
   await settle()
   const close = await distance()
@@ -69,8 +103,39 @@ export async function exerciseViews({
   await shot('compact', 30)
   await toggle()
   await settle()
+  assert.deepEqual(await page.evaluate(() => window.finishDisclosureTest()), [
+    'entry',
+    'exit',
+    'inert',
+    'tree',
+    'wire',
+  ])
+  assert.equal(await page.locator('.fold-departures, .project-tree [inert]').count(), 0)
   near(await pos(root), original)
   assert(Math.abs((await distance()) - far) < 1)
+  // Rapid open/close cycles, including a viewport gesture during exit.
+  const clean = await root.evaluate(async (el) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const toggle = () => el.querySelector('.project-toggle').click()
+    toggle()
+    await frame()
+    window.dispatchEvent(new WheelEvent('wheel'))
+    const interrupted = !document.querySelector('.fold-departures')
+    for (let i = 0; i < 7; i++) {
+      toggle()
+      await frame()
+    }
+    return interrupted
+  })
+  assert(clean)
+  await settle()
+  assert.equal(await root.getAttribute('data-project-collapsed'), 'false')
+  assert.equal(await page.locator('.fold-departures, .project-tree [inert]').count(), 0)
+  near(await pos(root), original)
+  assert.deepEqual(await graph(), before)
+  console.log(
+    'PASS directional card and tree disclosure, inert departures, wheel cancellation and repeated toggles',
+  )
   console.log(
     'PASS neighbour distance',
     Math.round(far),

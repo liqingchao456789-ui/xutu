@@ -114,7 +114,7 @@ function FoldButton({ project }: { project: string }) {
         setMapFold(project, !folded, true)
       }}
     >
-      {folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+      {codexView || folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
     </button>
   )
 }
@@ -378,6 +378,8 @@ function Wire(props: EdgeProps<TopicEdge>) {
       <BaseEdge
         path={path}
         id={props.id}
+        data-from={codexView ? props.source : undefined}
+        data-to={codexView ? props.target : undefined}
         interactionWidth={22}
         markerEnd={'url(#arrow-' + mark + ')'}
         style={{
@@ -507,8 +509,8 @@ function MapSurface() {
   const originals = useMemo(() => new globalThis.Map(allEdges.map((e) => [e.id, e])), [allEdges])
   const byId = useMemo(() => new globalThis.Map(allNodes.map((n) => [n.id, n])), [allNodes])
   const box = useRef<HTMLDivElement>(null)
-  const delta = useFoldMotion(shifts, animate && !focusId, box, nodes, edges)
-  useCanvasEffects(box, folds, allEdges)
+  const delta = useFoldMotion(shifts, animate && !focusId, box, nodes, edges, folds.length)
+  useCanvasEffects(box, allEdges, !!focusId)
   const insertion = useInsertion(box, allEdges, shifts)
   const moving = insertion.preview
   const spliceEdge = moving?.edge
