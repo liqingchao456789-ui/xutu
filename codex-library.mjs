@@ -2,8 +2,8 @@
 // explicit prompt enters the start/resume path below, never a file rewrite.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { tmpdir } from 'node:os'
-import { join, isAbsolute } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { join, isAbsolute, posix } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -57,7 +57,7 @@ const writeArgs = [...restricted, ...[
 const uncertain = () => new LibraryError(502,
   '未能确认 Codex 已完成回复。请先同步原会话或从已有会话中核对，避免重复发送。')
 
-async function withLibrary(cli, signal, action, writing = false) {
+async function withLibrary(cli, signal, action, { writing = false, catalog = false } = {}) {
   if (!cli) throw new LibraryError(503, '未找到可用的 Codex CLI。请先安装或更新 Codex。')
   const timeout = AbortSignal.timeout(writing ? 180_000 : 45_000)
   const stop = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -113,6 +113,9 @@ async function withLibrary(cli, signal, action, writing = false) {
       for (;;) {
         const packet = await receive()
         if (packet.id !== id || packet.method) continue
+        // Older app-servers report unknown methods as Invalid Request (0.142)
+        // or Method Not Found. Other failures must not silently regroup threads.
+        if (method === 'project/list' && [-32600, -32601].includes(packet.error?.code)) return null
         if (packet.error || !packet.result) throw unreadable()
         return packet.result
       }
@@ -135,8 +138,8 @@ async function withLibrary(cli, signal, action, writing = false) {
       if ((finished.get(key) ?? turn.status) !== 'completed') throw uncertain()
     }
     const hello = await rpc('initialize', {
-      clientInfo: { name: 'xutu', title: '叙图', version: '1.9.0' },
-      capabilities: null,
+      clientInfo: { name: 'xutu', title: '叙图', version: '1.10.0' },
+      capabilities: catalog ? { experimentalApi: true, requestAttestation: false } : null,
     })
     send({ method: 'initialized', params: {} })
     return await action(rpc, sendTurn, hello.codexHome)
@@ -165,13 +168,16 @@ function eligible(thread) {
     !thread.source?.subAgent && !thread.agentRole && !thread.archived
 }
 
+function label(name, limit) {
+  if (typeof name !== 'string') return ''
+  return name.trim().split(/[\r\n]/, 1)[0].replace(/(?:[a-z]:[\\/]|\\\\|\/)[^\s]+/gi, '…').slice(0, limit)
+}
+
 function description(thread) {
   const cwd = typeof thread.cwd === 'string' ? thread.cwd.replace(/[\\/]+$/, '') : ''
   const projectId = 'codex-' + createHash('sha256').update(cwd).digest('hex').slice(0, 24)
   const projectName = cwd.split(/[\\/]/).at(-1)?.slice(0, 120) || '其他会话'
-  const name = typeof thread.name === 'string' ? thread.name.trim().split(/[\r\n]/, 1)[0] : ''
-  const title = name.replace(/(?:[a-z]:[\\/]|\/)[^\s]+/gi, '…').slice(0, 90) ||
-    '未命名会话 · ' + thread.id.slice(-6)
+  const title = label(thread.name, 90) || '未命名会话 · ' + thread.id.slice(-6)
   return { id: thread.id, title, projectId, projectName }
 }
 
@@ -198,6 +204,88 @@ export async function listThreads(cli, options = {}, signal) {
       nextCursor: page.nextCursor && page.nextCursor !== cursor ? page.nextCursor : null,
     }
   })
+}
+
+const recent = { id: 'codex-recent', name: '最近' }
+
+// Use the official roots in memory only. Never walk the file system or
+// derive a project from a one-off directory created for a single chat.
+function directory(path) {
+  if (typeof path !== 'string' || !path || path.includes('\0')) return ''
+  if (/^(?:[A-Za-z]:[\\/]|\\\\)/.test(path)) path = path.replaceAll('\\', '/').toLowerCase()
+  else if (!path.startsWith('/')) return ''
+  return posix.normalize(path).replace(/\/$/, '')
+}
+
+const home = directory(homedir())
+const defaults = new Set([home, directory(join(home, 'Documents')),
+  directory(join(home, 'Documents', 'Codex'))])
+function projectForDirectory(cwd, roots) {
+  const path = directory(cwd)
+  if (!path) return
+  const automatic = path.match(/^(.*\/Documents\/Codex)\/\d{4}-\d\d-\d\d(?:\/|$)/i)?.[1]
+  for (let folder = path; folder && folder !== '/' && folder !== '.'; folder = posix.dirname(folder)) {
+    if (folder === automatic || /^[a-z]:$/.test(folder)) break
+    if (folder !== path && (defaults.has(folder) || home.startsWith(folder + '/'))) break
+    // An ambiguous root cannot safely fall back to a broader ancestor.
+    if (roots.has(folder)) return roots.get(folder)
+  }
+}
+
+async function scanPages(getPage, add) {
+  const seen = new Set()
+  let cursor = null
+  do {
+    if (seen.has(cursor)) throw unreadable()
+    seen.add(cursor)
+    const page = await getPage(cursor)
+    if (page === null && !cursor) return false
+    if (!Array.isArray(page?.data) || !validCursor(page.nextCursor)) throw unreadable()
+    for (const row of page.data) add(row)
+    cursor = page.nextCursor
+  } while (cursor)
+  return true
+}
+
+async function projectIndex(rpc, selectedId) {
+  const projects = new Map()
+  const roots = new Map()
+  let cwd
+  const supported = await scanPages(cursor => rpc('project/list', {
+    cursor, limit: 50, sortKey: 'position',
+  }), row => {
+    const id = row?.id
+    if (!validId(id) || id === recent.id || projects.has(id)) return
+    const name = label(row.name, 120) || '未命名项目 · ' + id.slice(-6)
+    projects.set(id, { id, name })
+    if (id === selectedId && row.roots?.length === 1) cwd = row.roots[0]?.path
+    for (const root of row.roots ?? []) {
+      const path = directory(root?.path)
+      if (path) roots.set(path, roots.has(path) && roots.get(path) !== id ? null : id)
+    }
+  })
+  return { projects, roots, supported, cwd }
+}
+
+export async function listCatalog(cli, options = {}, signal) {
+  return withLibrary(cli, signal, async rpc => {
+    const { projects, roots, supported } = await projectIndex(rpc)
+    const threads = new Map()
+    await scanPages(cursor => indexPage(rpc, cursor), row => {
+      if (!eligible(row) || row.attachedToThreadId || threads.has(row.id) ||
+          (typeof row.source === 'string' && row.source.startsWith('subAgent'))) return
+      const { id, title, projectId: legacyProjectId } = description(row)
+      const project = projects.get(row.projectId ?? projectForDirectory(row.cwd, roots)) ?? recent
+      if (project === recent) projects.set(recent.id, recent)
+      threads.set(id, {
+        id, title, projectId: project.id, projectName: project.name, legacyProjectId,
+        ...(row.projectId && project !== recent ? { assigned: true } : {}),
+        updatedAt: Number.isFinite(row.updatedAt) ? row.updatedAt : 0,
+      })
+    })
+    return { projects: [...projects.values()], threads: [...threads.values()],
+      grouping: supported ? 'projects' : 'recent' }
+  }, { catalog: true })
 }
 
 function visibleMessage(item) {
@@ -310,9 +398,18 @@ const conflict = () => new LibraryError(409, '原会话已更新或正在回复�
 const same = (before, after) => before.length === after.length &&
   before.every((msg, i) => msg.role === after[i].role && msg.content === after[i].content)
 
-async function openForText(rpc, row, home) {
-  let cwd = row?.cwd
-  if (!row) {
+async function selectedProject(rpc, id) {
+  const { projects, roots, supported, cwd } = await projectIndex(rpc, id)
+  if (!supported) throw new LibraryError(503, '当前 Codex 版本不支持在项目中新建会话。')
+  if (!projects.has(id)) throw new LibraryError(404, '未找到所选 Codex 项目，请刷新后重试。')
+  if (!directory(cwd) || !isAbsolute(cwd) || roots.get(directory(cwd)) !== id)
+    throw new LibraryError(409, '无法确认项目的唯一工作目录，请在 Codex 中新建会话。')
+  return { ...projects.get(id), cwd }
+}
+
+async function openForText(rpc, row, home, project) {
+  let cwd = row?.cwd ?? project?.cwd
+  if (!row && !project) {
     cwd = join(typeof home === 'string' && isAbsolute(home) ? home : tmpdir(), '叙图')
     await mkdir(cwd, { recursive: true, mode: 0o700 })
   }
@@ -325,11 +422,15 @@ async function openForText(rpc, row, home) {
   ]))
   const result = await rpc(row ? 'thread/resume' : 'thread/start', {
     ...(row ? { threadId: row.id, excludeTurns: true } : { ephemeral: false }),
+    ...(project ? { projectId: project.id } : {}),
     cwd, approvalPolicy: 'never', sandbox: 'read-only',
     config: { mcp_servers: servers, web_search: 'disabled', project_doc_max_bytes: 0 },
     developerInstructions: '你是纯文本问答助手。只回复用户的问题，不使用工具、执行命令或修改文件。',
   })
   if (!eligible(result.thread) || (row && result.thread.id !== row.id)) throw unreadable()
+  if (project && (result.thread.projectId !== project.id ||
+      directory(result.thread.cwd) !== directory(project.cwd)))
+    throw new LibraryError(409, '未能确认新会话的项目归属，已停止发送。')
   if (result.thread.status?.type === 'active') throw conflict()
   if (result.approvalPolicy !== 'never' || result.sandbox?.type !== 'readOnly' ||
       result.sandbox.networkAccess !== false)
@@ -338,9 +439,10 @@ async function openForText(rpc, row, home) {
 }
 
 export async function syncThread(cli, options, signal) {
-  const { id, expected, prompt } = options ?? {}
+  const { id, expected, prompt, projectId } = options ?? {}
   const writing = prompt !== undefined
   if ((id === undefined ? !writing : !validId(id)) ||
+      (projectId !== undefined && (id || !validId(projectId) || projectId === recent.id)) ||
       (writing && (typeof prompt !== 'string' || !prompt.trim() || prompt.includes('\0'))) ||
       (writing && id
         ? !Array.isArray(expected) || !expected.every(m =>
@@ -359,7 +461,8 @@ export async function syncThread(cli, options, signal) {
         if (!writing) return { thread: { ...thread, busy: thread.busy || active.has(id) } }
         if (thread.busy || !same(expected, thread.messages)) throw conflict()
       }
-      const started = await openForText(rpc, row, home)
+      const project = projectId ? await selectedProject(rpc, projectId) : null
+      const started = await openForText(rpc, row, home, project)
       const target = { ...row, ...started }
       const prior = expected ?? []
       if (id) {
@@ -374,10 +477,13 @@ export async function syncThread(cli, options, signal) {
         const reply = thread.messages.slice(prior.length)
         if (!thread.busy && same(prior, thread.messages.slice(0, prior.length)) &&
             reply[0]?.role === 'user' && reply[0].content === prompt &&
-            reply.slice(1).some(m => m.role === 'assistant')) return { thread }
+            reply.slice(1).some(m => m.role === 'assistant')) {
+          if (project) Object.assign(thread, { projectId: project.id, projectName: project.name })
+          return { thread }
+        }
       }
       throw uncertain()
-    }, writing)
+    }, { writing, catalog: !!projectId })
   } finally {
     if (writing && id) active.delete(id)
   }

@@ -22,6 +22,7 @@ import { useChatStore } from './stores/chatStore'
 import { useFlowStore } from './stores/flowStore'
 import { label, setConfig, submit, useModel } from './model'
 import { resolveContext } from './utils/inheritance'
+import { CatalogSources, pendingSources } from './CatalogSources'
 import { SourceList } from './Inspect'
 import { SplitNotice } from './Split'
 import { MemoryDrop } from './Memory'
@@ -32,9 +33,9 @@ export function Drawer({ id }: { id: string }) {
   const nodes = useFlowStore((s) => s.nodes)
   const edges = useFlowStore((s) => s.edges)
   const conversations = useChatStore((s) => s.conversations)
-  const sources = resolveContext({ nodes, edges, conversations }, id).sources.filter((s) =>
-    s.content.trim(),
-  )
+  const allSources = resolveContext({ nodes, edges, conversations }, id).sources
+  const sources = allSources.filter((s) => s.content.trim())
+  const waiting = pendingSources(nodes, allSources)
   const n = nodes.find((n) => n.id === id)!
   const messages = conversations[id].messages
   const { drafts, message, focus } = view()
@@ -49,6 +50,9 @@ export function Drawer({ id }: { id: string }) {
   const web = extension && !!originalId && !localWeb
   const needsLink = extension && !web && !link.online && (!!mode || config.provider !== 'notes')
   const notes = !web && !mode && config.provider === 'notes'
+  const blocked =
+    !!(mode && (n.data.catalog?.pending || n.data.catalog?.missing)) ||
+    (!notes && waiting.length > 0)
   const [error, setError] = useState('')
   const [expanded, expand] = useState(false)
   const body = useRef<HTMLDivElement>(null)
@@ -70,7 +74,7 @@ export function Drawer({ id }: { id: string }) {
   }, [id])
   async function send() {
     const text = draft.trim()
-    if (!text || busy) return
+    if (!text || busy || blocked) return
     if (web) {
       dialog('handoff', id)
       return
@@ -178,7 +182,13 @@ export function Drawer({ id }: { id: string }) {
         )}
       </div>
       <div className="history" ref={body}>
-        {!messages.length && (
+        {!messages.length && mode && n.data.catalog?.pending && (
+          <div className="empty">
+            <h3>{sync?.error ? '未能载入原会话' : '正在打开 Codex 会话…'}</h3>
+            <p>{sync?.error ? '请核对账号或点上方刷新。' : '正在核对原始会话 ID 和文字记录。'}</p>
+          </div>
+        )}
+        {!messages.length && !(mode && n.data.catalog?.pending) && (
           <div className="empty">
             <Glyph icon={n.data.icon} />
             <h3>开始这段会话</h3>
@@ -276,6 +286,12 @@ export function Drawer({ id }: { id: string }) {
         )}
       </div>
       <div className="composer-wrap">
+        {!!waiting.length && <CatalogSources ids={waiting} />}
+        {mode && n.data.catalog?.missing && (
+          <div className="error">
+            当前 Codex 目录里没有这段会话，已暂停写入。请核对账号或归档状态。
+          </div>
+        )}
         {error && <div className="error">{error}</div>}
         {mode && !needsLink && (
           <div className="thread-note">
@@ -380,6 +396,7 @@ export function Drawer({ id }: { id: string }) {
                 disabled={
                   !draft.trim() ||
                   !!busy ||
+                  blocked ||
                   (needsLink && link.busy) ||
                   (!!mode && !!(sync?.conflict || sync?.locked))
                 }

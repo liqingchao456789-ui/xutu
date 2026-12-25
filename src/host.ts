@@ -7,6 +7,10 @@ import { atOriginalChat, matchingChatTab, originalChatUrl, type ChatTab } from '
 export const widget = import.meta.env.MODE === 'widget'
 export const extension = import.meta.env.MODE === 'extension'
 export const plugin = widget || extension
+export const codexView =
+  !plugin &&
+  typeof location !== 'undefined' &&
+  new URLSearchParams(location.search).get('codex') === '1'
 type Identity = Omit<NonNullable<ChatNodeData['external']>, 'importedCount'>
 type BrowserApi = {
   runtime: {
@@ -76,7 +80,7 @@ export function initializeHost() {
   }
   if (!widget || window.parent === window) return
   const host = new McpApp(
-    { name: 'xutu', version: '1.9.0' },
+    { name: 'xutu', version: '1.10.0' },
     { availableDisplayModes: ['fullscreen', 'inline'] },
     { autoResize: false },
   )

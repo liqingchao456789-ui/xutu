@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
-import { createThreadmapServer } from '../server.mjs'
+import { applyMembership, createThreadmapServer } from '../server.mjs'
 
 // Fixtures only: no account, actual CLI, external request or API key is required.
 async function start(t, server) {
@@ -52,6 +52,75 @@ test('only loopback, same origin and built assets are served', async t => {
   ]) {
     assert.equal((await post(origin, {}, { headers })).status, 403)
   }
+})
+
+test('catalog capability probe is local, uncached and independent of CLI availability', async t => {
+  const origin = await start(t, createThreadmapServer({ candidates: [] }))
+  const url = origin + '/api/catalog/status'
+  const response = await fetch(url)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await response.json(), { name: 'xutu', catalog: true })
+  const head = await fetch(url, { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+  assert.equal((await fetch(url, { method: 'POST' })).status, 405)
+  assert.equal((await fetch(url, { headers: { Origin: 'https://other.invalid' } })).status, 403)
+  assert.equal((await fetch(origin + '/api/codex/catalog', {
+    method: 'POST', body: '{}',
+    headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Threadmap': '1' },
+  })).status, 503)
+})
+
+test('legacy membership only maps visible local IDs and preserves explicit native assignments', () => {
+  const projects = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }, { id: 'empty', name: '空' }]
+  const threads = ['direct', 'legacy', 'ambiguous', 'deleted', 'remote', 'native', 'loose'].map(id => ({
+    id, title: id, projectId: 'a', projectName: '甲', legacyProjectId: 'codex-old', updatedAt: 11,
+    ...(id === 'native' ? { assigned: true } : {}),
+  }))
+  const catalog = { grouping: 'projects', projects, threads }
+  const original = structuredClone(catalog)
+  const local = projectId => ({ projectKind: 'local', projectId })
+  const result = applyMembership(catalog, {
+    'thread-project-assignments': {
+      direct: local('b'), legacy: local('old'), ambiguous: local('conflict'),
+      deleted: local('missing'), remote: { projectKind: 'remote', projectId: 'b' },
+      native: local('b'), PRIVATE: local('b'),
+    },
+    'projectless-thread-ids': ['native', 'loose', 'PRIVATE'],
+    'app-server-project-id-by-legacy-project-id-by-host': {
+      first: { old: 'b', conflict: 'a', missing: 'PRIVATE' },
+      second: { old: 'b', conflict: 'b' },
+    },
+    unrelated: { path: '/PRIVATE' },
+  })
+  assert.deepEqual(result.projects, [...projects, { id: 'codex-recent', name: '最近' }])
+  assert.deepEqual(result.threads.map(t => [t.id, t.projectId, t.projectName]), [
+    ['direct', 'b', '乙'], ['legacy', 'b', '乙'], ['ambiguous', 'a', '甲'],
+    ['deleted', 'a', '甲'], ['remote', 'a', '甲'], ['native', 'a', '甲'],
+    ['loose', 'codex-recent', '最近'],
+  ])
+  assert.equal(result.threads[1].legacyProjectId, 'codex-old')
+  assert.equal(result.threads[5].assigned, true)
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE/)
+  assert.deepEqual(catalog, original)
+})
+
+test('legacy membership removes only an empty recent bucket and tolerates missing preferences', () => {
+  const project = { id: 'p', name: '项目' }
+  const recent = { id: 'codex-recent', name: '最近' }
+  const catalog = {
+    grouping: 'projects', projects: [project, recent],
+    threads: [{ id: 't', projectId: recent.id, projectName: recent.name, title: '讨论' }],
+  }
+  assert.deepEqual(applyMembership(catalog, null), catalog)
+  const state = {
+    'thread-project-assignments': { t: { projectKind: 'local', projectId: project.id } },
+  }
+  const result = applyMembership(catalog, state)
+  assert.deepEqual(result, { grouping: 'projects', projects: [project],
+    threads: [{ id: 't', projectId: 'p', projectName: '项目', title: '讨论' }] })
+  assert.deepEqual(applyMembership(result, state), result)
 })
 
 test('rejects unrecognized, invalid and unsafe configuration', async t => {

@@ -1,0 +1,216 @@
+import AppKit
+
+@MainActor
+private func hostWindow(of app: NSRunningApplication) -> (id: CGWindowID, frame: CGRect)? {
+    let screens = NSScreen.screens
+    // Front-to-back, visible windows only. No titles, images, AX APIs or event monitors.
+    guard !app.isHidden, !app.isTerminated, let top = screens.first?.frame.maxY,
+          let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                               kCGNullWindowID) as? [[String: Any]] else { return nil }
+    for row in rows {
+        guard row[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
+              let id = row[kCGWindowNumber as String] as? CGWindowID,
+              row[kCGWindowLayer as String] as? Int == 0,
+              (row[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
+              let bounds = row[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+        if let frame = Placement.visibleFrame(rect, primaryTop: top, screens: screens.map(\.visibleFrame)) {
+            return (id, frame)
+        }
+    }
+    return nil
+}
+
+@MainActor
+final class App: NSObject, NSApplicationDelegate {
+    private let service = LocalServer()
+    private let panel = ButtonPanel()
+    private var canvas: CanvasWindow?
+    private var host: NSRunningApplication?
+    private var activeWindow: CGWindowID?
+    private var openingUntil: TimeInterval = 0
+    private var target: CGRect?
+    private var position = Placement()
+    private var enabled = true
+    private var timer: Timer?
+    private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let notice = NSMenuItem(title: "正在连接叙图…", action: nil, keyEquivalent: "")
+    private let toggle = NSMenuItem(title: "显示画布按钮", action: #selector(toggleButton), keyEquivalent: "")
+    private let goBack = NSMenuItem(title: "返回 Codex", action: #selector(closeCanvas), keyEquivalent: "")
+    private let positionFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("org.xutu.canvas/position.json")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let data = try? Data(contentsOf: positionFile),
+           let saved = try? JSONDecoder().decode(Placement.self, from: data) { position = saved }
+        installMenu()
+        panel.button.onClick = { [weak self] in self?.openCanvas() }
+        panel.button.onDrag = { [weak self] origin, final in self?.move(to: origin, final: final) }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            center.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
+        timer = Timer.scheduledTimer(timeInterval: 0.22, target: self, selector: #selector(refresh),
+                                     userInfo: nil, repeats: true)
+        timer?.tolerance = 0.04
+        refresh()
+        connect()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        timer?.invalidate()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        service.stop()
+    }
+
+    private func installMenu() {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            CanvasButton.mark(at: CGPoint(x: 1.5, y: 2), color: .black)
+            return true
+        }
+        image.isTemplate = true
+        status.button?.image = image
+        status.button?.toolTip = "叙图画布"
+        let menu = NSMenu()
+        menu.addItem(notice)
+        menu.addItem(.separator())
+        toggle.state = .on
+        toggle.target = self
+        menu.addItem(toggle)
+        menu.addItem(withTitle: "恢复按钮位置", action: #selector(resetPosition), keyEquivalent: "").target = self
+        goBack.target = self
+        goBack.isHidden = true
+        menu.addItem(goBack)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "退出叙图画布", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        status.menu = menu
+
+        // A menu-bar accessory still needs a responder chain for WebKit editing shortcuts.
+        let main = NSMenu()
+        let app = NSMenu()
+        main.addItem(withTitle: "叙图画布", action: nil, keyEquivalent: "").submenu = app
+        app.addItem(withTitle: "返回 Codex", action: #selector(closeCanvas), keyEquivalent: "w").target = self
+        app.addItem(withTitle: "退出叙图画布", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = NSMenu(title: "编辑")
+        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        for (name, selector, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"),
+                                       ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
+            edit.addItem(withTitle: name, action: Selector(selector), keyEquivalent: key)
+        }
+        NSApp.mainMenu = main
+    }
+
+    private func connect() {
+        Task {
+            let error = await service.connect()
+            notice.title = error ?? "叙图画布 · 本机服务已连接"
+            if canvas?.isVisible == true { canvas?.loadCanvas(error: error) }
+        }
+    }
+
+    @objc private func refresh() {
+        let front = NSWorkspace.shared.frontmostApplication
+        if let canvas, canvas.isVisible {
+            if front == nil && ProcessInfo.processInfo.systemUptime < openingUntil { return }
+            if front?.processIdentifier == getpid(), host?.isTerminated == false, host?.isHidden == false {
+                if canvas.level != .normal { canvas.level = .normal }
+                return
+            }
+            // A nonactivating button can leave keyboard focus with Codex. Keep
+            // the canvas in place for this host, without repeatedly asking for
+            // focus. Clicking into the WebView then makes it the key window.
+            if let host, front == host, let target = hostWindow(of: host), target.id == activeWindow {
+                if canvas.frame != target.frame { canvas.setFrame(target.frame, display: true) }
+                if canvas.level != .floating { canvas.level = .floating }
+                return
+            }
+            // Another app gained focus. Hide without trying to reactivate either app.
+            canvas.orderOut(nil)
+            goBack.isHidden = true
+        }
+        guard enabled, let front, front.bundleIdentifier == Policy.hostApp, let frame = hostWindow(of: front)?.frame else {
+            target = nil
+            if panel.isVisible { panel.orderOut(nil) }
+            return
+        }
+        host = front
+        target = frame
+        let rect = position.rect(in: frame)
+        if rect != panel.frame { panel.setFrame(rect, display: true) }
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private func move(to point: CGPoint, final: Bool) {
+        guard let target, panel.isVisible else { return }
+        position = Placement.at(point, in: target)
+        panel.setFrame(position.rect(in: target), display: true)
+        if final { save() }
+    }
+
+    private func save() {
+        do {
+            try FileManager.default.createDirectory(at: positionFile.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try JSONEncoder().encode(position).write(to: positionFile, options: .atomic)
+        } catch { notice.title = "未能保存画布按钮位置" }
+    }
+
+    @objc private func resetPosition() { position = Placement(); save(); refresh() }
+    @objc private func toggleButton() {
+        enabled.toggle()
+        toggle.state = enabled ? .on : .off
+        if !enabled && canvas?.isVisible == true { closeCanvas() }
+        refresh()
+    }
+
+    private func openCanvas() {
+        guard enabled, let host, NSWorkspace.shared.frontmostApplication == host,
+              let current = hostWindow(of: host) else { return }
+        activeWindow = current.id
+        panel.orderOut(nil)
+        let window = canvas ?? CanvasWindow()
+        canvas = window
+        window.onReturn = { [weak self] url in self?.returnToHost(url) }
+        window.onRetry = { [weak self] in self?.connect() }
+        window.setFrame(current.frame, display: true)
+        window.hidesOnDeactivate = false
+        openingUntil = ProcessInfo.processInfo.systemUptime + 0.8
+        goBack.isHidden = false
+        window.level = .floating
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        window.makeKeyAndOrderFront(nil)
+        connect()
+    }
+
+    @objc private func closeCanvas() { returnToHost(nil) }
+
+    private func returnToHost(_ url: URL?) {
+        guard let canvas, canvas.isVisible else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        canvas.orderOut(nil)
+        goBack.isHidden = true
+        guard let host, host.bundleIdentifier == Policy.hostApp, !host.isTerminated,
+              front?.processIdentifier == getpid() || front == host else { return }
+        if #available(macOS 14, *) { NSApp.yieldActivation(to: host) }
+        if let url, Policy.isThread(url), let bundle = host.bundleURL {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            config.addsToRecentItems = false
+            config.createsNewApplicationInstance = false
+            NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: config)
+        } else {
+            host.activate(options: [])
+        }
+    }
+}
+
+@main
+struct Launcher {
+    @MainActor static func main() {
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        let delegate = App()
+        application.delegate = delegate
+        withExtendedLifetime(delegate) { application.run() }
+    }
+}

@@ -1,11 +1,11 @@
 // Standalone loopback server for the 叙图 fork. Node.js 22+, no runtime packages.
 import { createBridge } from './bridge.mjs'
-import { listThreads, readThreads, syncThread, watchThreads } from './codex-library.mjs'
+import { listCatalog, listThreads, readThreads, syncThread, watchThreads } from './codex-library.mjs'
 import { createServer } from 'node:http'
 import { execFile, execFileSync } from 'node:child_process'
 import { readFile, realpath, mkdtemp, rm } from 'node:fs/promises'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { tmpdir, homedir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -77,12 +77,14 @@ const features = ('goals sleep_tool browser_use_external shell_tool plugins brow
   'image_generation hooks memories multi_agent_v2 multi_agent view_image code_mode ' +
   'skill_mcp_dependency_install remote_plugin in_app_browser shell_snapshot').split(' ')
 const disable = features.flatMap((feature) => ['--disable', feature])
-const cliCandidates = ['codex']
+const cliCandidates = []
 if (process.platform === 'darwin') {
   for (const app of ['ChatGPT', 'Codex']) {
-    cliCandidates.push('/Applications/' + app + '.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex')
+    const path = '/Applications/' + app + '.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+    try { if (statSync(path).isFile()) cliCandidates.push(path) } catch { /* no bundled CLI */ }
   }
 }
+cliCandidates.push('codex')
 function cliEnv() {
   // Don't propagate a parent's API keys, thread ID or service overrides.
   return Object.fromEntries(['PATH', 'HOME', 'CODEX_HOME', 'LANG', 'TMPDIR', 'USER', 'USERPROFILE',
@@ -156,6 +158,42 @@ async function chat(request, response, cli) {
   }
 }
 
+// Some desktop versions keep legacy project membership locally even when
+// thread/list returns null. Intersect both IDs with the current API catalog.
+// No titles, roots, extra thread IDs or other preferences are imported here.
+export function applyMembership(result, state) {
+  const projects = new Map(result.projects.map(p => [p.id, p]))
+  const recent = {id:'codex-recent', name:'最近'}
+  const assigned = state?.['thread-project-assignments'] ?? {}
+  const loose = new Set(Array.isArray(state?.['projectless-thread-ids']) ?
+    state['projectless-thread-ids'] : [])
+  const groups = Object.values(state?.['app-server-project-id-by-legacy-project-id-by-host'] ?? {})
+  function lookup(id) {
+    if (typeof id !== 'string') return
+    if (projects.has(id)) return projects.get(id)
+    const mapped = new Set(groups.map(m => m?.[id]).filter(key => projects.has(key)))
+    return mapped.size === 1 ? projects.get([...mapped][0]) : undefined
+  }
+  const threads = result.threads.map(t => {
+    if (t.assigned) return t
+    const link = Object.hasOwn(assigned,t.id) && assigned[t.id]
+    const p = link?.projectKind === 'local' ? lookup(link.projectId) :
+      loose.has(t.id) ? recent : undefined
+    return p ? {...t,projectId:p.id,projectName:p.name} : t
+  })
+  projects.delete(recent.id)
+  if (threads.some(t => t.projectId === recent.id)) projects.set(recent.id,recent)
+  return { ...result, projects:[...projects.values()], threads }
+}
+async function desktopCatalog(result) {
+  if (result.grouping!=='projects') return result
+  const path=join(process.env.CODEX_HOME || join(homedir(),'.codex'),'.codex-global-state.json')
+  try {
+    const stat=statSync(path)
+    if(!stat.isFile() || stat.size > 32*1024*1024) return result
+    return applyMembership(result, JSON.parse(await readFile(path,'utf8')))
+  } catch { return result }
+}
 export function createThreadmapServer({
   dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates, helper = false,
   libraryCLI
@@ -181,7 +219,7 @@ export function createThreadmapServer({
         throw new RequestError(403, '请从本机地址打开。')
       if (helper && !authorized) throw new RequestError(403, '请从叙图扩展连接本机助手。')
       if (req.method === 'POST' &&
-          ['/api/chat','/api/bridge/status','/api/codex/list','/api/codex/read',
+          ['/api/chat','/api/bridge/status','/api/codex/list','/api/codex/read','/api/codex/catalog',
             '/api/codex/watch','/api/codex/sync','/api/codex/turn'].includes(req.url)) {
         if ((!authorized && req.headers.origin !== origin) || req.headers['x-threadmap'] !== '1' ||
             !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
@@ -204,12 +242,14 @@ export function createThreadmapServer({
         res.once('close', () => closed.abort())
         const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(send ? 200000 : 60000)])
         try {
-          const run = req.url.endsWith('/list') ? listThreads :
+          const run = req.url.endsWith('/catalog') ? listCatalog : req.url.endsWith('/list') ? listThreads :
             req.url.endsWith('/watch') ? watchThreads : readThreads
           // Read endpoints never forward a prompt or start a turn.
-          const result = send ? await syncThread(cli, args, signal)
+          let result = send ? await syncThread(cli, args, signal)
             : sync ? await syncThread(library, { id: args.id }, signal)
-            : await run(library,args,signal)
+            : await run(library,run===listCatalog?{}:args,signal)
+          if (run === listCatalog && !helper && candidates === cliCandidates && !libraryCLI)
+            result = await desktopCatalog(result)
           return json(res,200,result)
         } catch (err) {
           if (signal.aborted) throw new RequestError(504,send ? '未能确认发送结果，请先在 Codex 核对。' : '读取会话超时或已取消。')
@@ -222,6 +262,7 @@ export function createThreadmapServer({
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new RequestError(405, '不支持此请求方式。')
       if (req.url === '/api/status') return json(res, 200, { name: 'threadmap', codex: Boolean(cli) })
+      if (req.url === '/api/catalog/status') return json(res, 200, { name: 'xutu', catalog: true })
       const path = req.url.split('?')[0]
       const asset = path === '/' ? '/index.html' : path
       if (/^\/[a-zA-Z0-9_./-]+$/.test(asset) && !asset.includes('..') && Object.hasOwn(types, extname(asset))) {

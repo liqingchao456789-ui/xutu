@@ -1,20 +1,37 @@
 # 叙图 Xutu
 
-把一个项目里的对话摊在画布上。单击一张卡片，查看下次提问会引用哪些内容。双击进入独立对话页，按 Esc 回到刚才的位置。绑定 Codex 后，画布和 Codex 可以接着同一段对话聊。ChatGPT 网页支持原会话定位、草稿和手动摘录。
+把多个项目的对话放在同一张画布上。在 Mac 上，点击 Codex 窗口边缘的「画布」，即可看到本机已有项目和对话。新会话会自动出现。单击一张卡片，查看下次提问会引用哪些内容。双击进入独立对话页，按 Esc 回到刚才的位置。绑定 Codex 后，画布和 Codex 可以接着同一段对话聊。ChatGPT 网页支持原会话定位、草稿和手动摘录。
 
-![从项目起点展开的会话和画布](docs/canvas.png)
+![自动展示本机项目和会话的画布，所有名称均为虚构示例](docs/codex-canvas.png)
 
-[下载 1.9 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.9.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
+[下载 1.10 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.10.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
 
 ## 选一个入口
 
 | 下载包 | 适合的用法 | 画布保存位置 |
 | --- | --- | --- |
+| `xutu-codex-mac.zip` | 在 Codex 窗口上切换画布，自动发现本机项目和会话 | 叙图画布.app 的本机 WebKit 数据库 |
 | `xutu-chrome.zip` | 从 ChatGPT 切换画布，绑定并续聊本机 Codex 会话，或把问题带回对应的 ChatGPT 网页 | 当前 Chrome 配置下的扩展数据库 |
 | `xutu-local.zip` | 在本机直接记笔记、调用 Codex CLI 或兼容 API 继续对话 | 本地服务对应的浏览器数据库 |
 | `xutu-chatgpt-mcp.zip` | 在支持 MCP Apps 的客户端测试内嵌画布，需要配置宿主 | 临时内存，关闭前请导出 |
 
-三个入口的存储相互独立。要在它们之间迁移，请先「导出整个画布」，再单独导入该 JSON。备份包含明文对话和记忆，请妥善保管。更新扩展前先备份，保留原目录并重新加载，避免卸载导致本地数据丢失。
+四个入口的存储相互独立。要在它们之间迁移，请先「导出整个画布」，再单独导入该 JSON。备份包含明文对话和记忆，请妥善保管。更新扩展前先备份，保留原目录并重新加载，避免卸载导致本地数据丢失。
+
+## 在 Codex 窗口切换画布
+
+1. 在 Apple 芯片的 Mac 上解压 **xutu-codex-mac.zip**，双击 **叙图画布.app**。需要 macOS 13 以上、Node.js 22.13 以上和已登录的兼容 Codex 桌面端。测试包采用本机临时签名，未经 Apple 公证。系统拦截下载包时，可以按下方源码步骤在自己的 Mac 编译，或使用浏览器版。
+2. 把 Codex 切到前台，点窗口右边的「画布」。可以拖动按钮，位置会记在本机。画布按最近活动展开，左侧可切换项目，窄窗口点左上角显示侧栏。点「返回 Codex」或在画布窗口按 ⌘W 回到原界面。切到其他应用时入口会隐藏。
+3. 在 Codex 新建项目或会话，再回到画布即可刷新。画布可见时约每 15 秒检查一次。点「定位新会话」跳到新增的块，或按 ⌘K 搜索标题。可单独暂停自动发现或暂停一段对话的同步。删除画布中的自动会话只会在本机隐藏它，点「恢复隐藏项」可以重新发现。
+4. 双击一个块，输入问题并点「发送到 Codex」，将在同一 ID 的原生会话中继续，消耗账号额度。在自动发现的项目下新建空白块并首次发送时，叙图会核对 Codex 项目 ID 和工作目录后新建会话。多目录或归属不明确时，请从 Codex 发起。画布里自行新建的项目、调整过的布局和连线只保存在叙图中。
+
+这是独立的 macOS 菜单栏应用。它在 Codex 窗口上方显示入口和画布，不修改 Codex 安装包。运行时只用前台应用和窗口范围定位，不需要录屏或辅助功能权限。菜单栏可以隐藏按钮、恢复位置或退出。没有添加开机启动项。应用会启动或复用本机 `127.0.0.1:43127` 上的叙图服务，退出时只停止自己启动的服务。其他平台可运行本地版，在「…」中开启「自动发现 Codex 项目和会话」，或访问 [自动发现模式](http://127.0.0.1:43127/?codex=1)。
+
+### 自动发现的范围
+
+- 优先使用桌面端附带的 [Codex App Server](https://learn.chatgpt.com/docs/app-server)。读取本机可见的项目及非归档会话，排除临时会话和子代理。不包含仅在线的项目。目录使用 ID 去重，包含空项目。同名项目、同名会话可分别保留。
+- 优先用原生项目 ID。缺少归属时，尝试核对本机桌面端偏好文件中的项目分配、无项目列表与旧 ID 对照，再匹配唯一的工作目录，剩下的放进「最近」。项目接口和桌面偏好格式可能随版本改变，排序和分组可能与侧栏有差异。旧版 CLI 可能只有「最近」且无法保证按当前账号过滤。共用设备请使用独立的系统账号。
+- 初次只建立标题、标识、更新时间和连线，正文按需读取。打开会话、在连线中选择消息或创建快照、使用动态全文上游时才载入相应的文字记录。已载入并启用同步的块会继续检查新消息。搜索正文和备份只覆盖已载入的内容。退出或更换 Codex 账号不会自动清除本机画布。
+- 如果你已经移动过卡片、改过标题或调整了连线，刷新会保留这些改动。目录中消失的会话保留原卡片并暂停写入。此版本不会随原生项目重分组而搬动已有卡片，也不会把本地删除或改名写回。导入外部备份后需手动重新启用原会话同步。
 
 ## 在 ChatGPT 网页内切换
 
@@ -40,6 +57,8 @@
 
 ### Codex 会话
 
+下面是 Chrome 扩展手动选取会话的步骤。Mac 画布入口已自动连接本机目录，可直接跳过。
+
 1. 安装 Node.js 22.13 或更新版本，确保本机有兼容的 Codex CLI。macOS 在扩展目录双击 `启动叙图助手.command`，其他系统在此目录执行 `node server.mjs --helper`。保留终端窗口。
 2. 在「添加会话」→「Codex 会话」里点「连接本机」。核对本机授权页后点「允许连接」，返回画布。「模型设置」里可断开连接。助手只监听 `127.0.0.1:43130`，按 Control+C 可停止。浏览器重启、助手停止或连续 24 小时未使用后需重新连接。
 3. 项目按工作目录分组。想整组添加时，先点「列出全部项目与会话」，清空搜索条件，然后勾选项目名。也可以只选个别会话，点「添加到画布」。列表来自本机 [Codex App Server](https://developers.openai.com/codex/app-server/) 的非归档会话，确认后才读取所选会话的用户和助手文字，不导入工具输出和附件。「与 Codex 原会话双向同步」默认勾选。取消勾选可只取本地副本。
@@ -50,14 +69,14 @@
 
 - **已有会话**　新添加的同步块显示「⇄ Codex」。原有 1.8 版副本或从备份恢复的块，需要在块内点一次「同步原会话」。同步沿用原始会话 ID，改卡片标题或移动位置不会改变绑定。
 - **空白块**　点「绑定已有会话」，选择一段已有 Codex 会话，保留卡片的位置和连线。在扩展中也可以选择一段已打开的 ChatGPT 原会话，按上面的网页流程操作。
-- **新对话**　扩展在默认 Codex 模式下打开空白块，首次点「发送到 Codex」即创建一段持久会话。本地版可以点「在 Codex 新建并同步」。新线程使用本机 Codex 目录下的「叙图」工作目录。若在有内容的本地块上新建，旧问答会作为第一问的参考资料，原有消息保留在画布中。
+- **新对话**　扩展在默认 Codex 模式下打开空白块，首次点「发送到 Codex」即创建一段持久会话。本地版可以点「在 Codex 新建并同步」。未指定原生项目时，新线程使用本机 Codex 目录下的「叙图」工作目录。若在有内容的本地块上新建，旧问答会作为第一问的参考资料，原有消息保留在画布中。
 - **临时停用**　点「暂停同步」后，本地笔记、兼容 API 和本地模式的 Codex 回复只保存在画布中。重新启用前会核对双方历史。删除卡片或切分对话不会删除或切分原生会话。
 
 ![从画布发出第二问，再从原生会话继续第三问，示例使用模拟模型](docs/native-sync.png)
 
 ### 哪些内容会同步
 
-**从 Codex 到画布**　打开块、回到画布窗口或点击「刷新」时读取新问答。画布可见、助手已连接时，约每 15 秒检查一次已绑定会话。相同的历史只追加一次。浏览器暂停或关闭期间，下次打开再更新。工具调用、附件、未发送的草稿、标题编辑和删除操作不会自动同步。
+**从 Codex 到画布**　打开已绑定的块或点击「刷新」时读取新问答。画布可见、助手已连接时，约每 15 秒检查一次已绑定会话。相同的历史只追加一次。浏览器暂停或关闭期间，下次打开再更新。工具调用、附件、未发送的草稿、从画布改名和删除操作不会写回 Codex。
 
 **从画布到 Codex**　「发送到 Codex」或按 Enter 会在对应的原生会话中新增一轮文字问答，沿用本机登录并消耗额度。发送前点「预览」核对本轮问题及启用的上游资料。上游引用可能来自其他项目，会一起写进原生会话，断开连线无法撤回已发送的内容。原生历史由 Codex 续用。切回 Codex 输入的问题不会自动带上画布的新连线。涉及工具、文件操作或审批的工作请在 Codex 桌面端继续。
 
@@ -123,8 +142,9 @@ npm start
 
 - 本地应用在 `dist/`，扩展在 `dist-extension/`，内嵌画布在 `plugin/widget.html`。用 `npm run dev` 启动前端开发环境，模型服务由 `npm start` 提供。
 - 源码模式用 `npm run helper` 启动助手。会话选择见 `src/Sources.tsx`、`src/TabPicker.tsx` 和 `codex-library.mjs`，块内问答与同步见 `src/model.ts`、`src/nativeThreads.ts` 和 `server.mjs`。可从 `src/utils/importChats.ts` 查看导入规则，`src/ImportPanel.tsx` 查看选择与更新逻辑，`src/Handoff.tsx` 查看带回内容的预览，`src/host.ts` 和 `plugin/` 查看宿主适配。
-- 已构建两个版本后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。
-- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，先停止占用 43130 端口的本机助手，依次运行 `node tests/browser/direct.mjs`、`node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
+- Mac 窗口入口位于 `mac/`，需 Apple Command Line Tools。在 Apple 芯片 Mac 上运行 `npm run build:mac`，会执行窗口规则测试、构建并验证 `dist-mac/叙图画布.app`。打包时用 `ditto --norsrc --noextattr -c -k --keepParent dist-mac/叙图画布.app xutu-codex-mac.zip`。目录发现与增量更新见 `src/catalog.ts` 和 `src/utils/catalogGraph.ts`。
+- 已构建网页和扩展后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。
+- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，先停止占用 43130 端口的本机助手，依次运行 `node tests/browser/catalog.mjs`、`node tests/browser/direct.mjs`、`node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
 - 可选的本机互通测试使用 macOS、Codex CLI 和本地模拟模型。在已构建项目内，使用 `node tests/browser/native.mjs --cross-only` 测试同一会话的双向读写，使用 `node tests/browser/native.mjs --ui-only` 测试独立版界面。默认使用 ChatGPT.app 附带的 CLI，可通过 `XUTU_TEST_CLI` 指定其他兼容的可执行文件。测试使用临时 HOME 和 CODEX_HOME。
 
 ## 来源与许可

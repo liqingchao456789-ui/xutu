@@ -88,7 +88,7 @@ export function splitSession(
       if (original.data.external?.provider === 'codex' || original.data.codexSync) {
         nodes[nodes.indexOf(original)] = {
           ...original,
-          data: { ...original.data, external: undefined, codexSync: 'off', codexPrefix: undefined },
+          data: { ...original.data, external: undefined, codexSync: 'off', codexPrefix: undefined, catalog:undefined },
         }
       }
       continue

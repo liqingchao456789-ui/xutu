@@ -150,6 +150,7 @@ export async function disconnectAssistant() {
 export function assistantRequest<T>(
   path:
     | '/api/codex/list'
+    | '/api/codex/catalog'
     | '/api/codex/read'
     | '/api/chat'
     | '/api/codex/watch'

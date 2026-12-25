@@ -140,6 +140,13 @@ function ProjectTree() {
           const disabled = !!busy && !here
           const items = nodes.filter((n) => !isRoot(n) && owner(n) === id)
           const sessions = items.filter((n) => !isMemory(n))
+          const ordinal = new Map(sessions.map((n, i) => [n.id, i + 1]))
+          if (sessions.some((n) => n.data.catalog))
+            sessions.sort(
+              (a, b) =>
+                (b.data.catalog?.updatedAt ?? (b.data.created ?? 0) / 1000) -
+                (a.data.catalog?.updatedAt ?? (a.data.created ?? 0) / 1000),
+            )
           const memories = items.filter(isMemory)
           function row(n: ChatNode, i: number) {
             const memory = isMemory(n)
@@ -163,7 +170,7 @@ function ProjectTree() {
                 ) : active ? (
                   <MessageSquare size={15} />
                 ) : (
-                  <code>{number(i + 1)}</code>
+                  <code>{number(ordinal.get(n.id) ?? i + 1)}</code>
                 )}
                 <span>{label}</span>
               </button>

@@ -1,5 +1,6 @@
 import { useExcerpt } from './inline'
 import { nativeMode, nativePrompt } from './nativeThreads'
+import { CatalogSources, pendingSources } from './CatalogSources'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantLink } from './assistantLink'
 import { useState, useRef, useEffect } from 'react'
@@ -192,6 +193,15 @@ function EdgeForm({ id }: { id: string }) {
     () => edge.data?.snapshot ?? snapshotSource(readBoard(), source),
   )
   const [enabled, enable] = useState(edge.data?.enabled !== false)
+  const pending = useFlowStore((s) =>
+    s.nodes.some((n) => n.id === source && n.data.catalog?.pending && n.data.codexSync === 'live'),
+  )
+  const needsSource =
+    pending && (mode === 'selected' || (mode === 'snapshot' && !edge.data?.snapshot))
+  useEffect(() => {
+    if (!pending && mode === 'snapshot' && !edge.data?.snapshot)
+      setSnapshot(snapshotSource(readBoard(), source))
+  }, [pending, mode, source, edge.data?.snapshot])
   const messages = chat()
     .getMessages(source)
     .filter((m) => m.role !== 'system')
@@ -249,7 +259,8 @@ function EdgeForm({ id }: { id: string }) {
           onChange={(e) => setBrief(e.target.value)}
         />
       )}
-      {mode === 'selected' && (
+      {needsSource && <CatalogSources ids={[source]} />}
+      {mode === 'selected' && !needsSource && (
         <div className="picklist">
           {!messages.length && <p>这段会话还没有消息。</p>}
           {messages.map((m) => (
@@ -268,7 +279,7 @@ function EdgeForm({ id }: { id: string }) {
           ))}
         </div>
       )}
-      {mode === 'snapshot' && (
+      {mode === 'snapshot' && !needsSource && (
         <>
           <pre className="preview">{snapshot}</pre>
           {snapshot && (
@@ -290,7 +301,11 @@ function EdgeForm({ id }: { id: string }) {
         <button
           className="primary"
           onClick={save}
-          disabled={(mode === 'summary' && !brief.trim()) || (mode === 'selected' && !ids.length)}
+          disabled={
+            needsSource ||
+            (mode === 'summary' && !brief.trim()) ||
+            (mode === 'selected' && !ids.length)
+          }
         >
           保存
         </button>
@@ -304,6 +319,14 @@ function Preview({ id }: { id: string }) {
   const conversations = useChatStore((s) => s.conversations)
   const provider = useModel((s) => s.config.provider)
   const result = resolveContext({ nodes, edges, conversations }, id)
+  const waiting = pendingSources(nodes, result.sources)
+  if (waiting.length)
+    return (
+      <div className="stack">
+        <CatalogSources ids={waiting} />
+        <button onClick={() => dialog('sources', id)}>管理来源</button>
+      </div>
+    )
   const sources = result.sources.filter((s) => s.content.trim())
   const mode = nativeMode(nodes.find((n) => n.id === id))
   if (mode)
@@ -559,7 +582,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.9 · 基于{' '}
+        叙图 1.10 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}

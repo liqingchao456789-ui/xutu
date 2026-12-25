@@ -6,6 +6,8 @@ export interface ChatNodeData {
   codexSync?: 'live' | 'start' | 'off';
   /** Existing local messages included as reference when a new native thread was created. */
   codexPrefix?: number;
+  /** Managed by the local Codex catalog. Never restored from external backups. */
+  catalog?: { name: string; pending?: boolean; updatedAt?: number; missing?: boolean; placeholder?: boolean };
   /** Optional identity from a user-supplied export. Never sent as context. */
   external?: {
     provider: 'chatgpt' | 'codex' | 'claude';

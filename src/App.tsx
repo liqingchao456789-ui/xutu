@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { observeThreads } from './nativeThreads'
-import { plugin, widget } from './host'
+import { watchCatalog } from './catalog'
+import { CatalogBar, DiscoveryMenuItem } from './CatalogBar'
+import { plugin, widget, codexView } from './host'
 import { PluginActions } from './PluginActions'
 import { skin, setNav } from './layout'
 import { LayoutSwitch, Nav, ContextPanel } from './Navigator'
@@ -154,7 +156,7 @@ function Header() {
         {!activeForTab && <LayoutSwitch />}
         {plugin ? (
           <PluginActions />
-        ) : (
+        ) : codexView ? null : (
           <button
             className="model-button"
             disabled={!!busy}
@@ -172,6 +174,7 @@ function Header() {
           </button>
           {menu === 'more' && (
             <div className="dropdown extra">
+              {!plugin && <DiscoveryMenuItem />}
               <button disabled={!!busy} onClick={() => dialog('import', plugin ? '' : 'file')}>
                 <Upload />
                 导入对话或项目
@@ -374,6 +377,7 @@ export default function App() {
   }, [])
   const { saving, error } = dbState()
   useEffect(() => observeThreads(() => see().active), [])
+  useEffect(watchCatalog, [])
   const busy = useModel((s) => s.busy)
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -446,6 +450,7 @@ export default function App() {
       <Nav />
       <div className="desk">
         <Header />
+        {!plugin && <CatalogBar />}
         <main>
           {active ? (
             <>

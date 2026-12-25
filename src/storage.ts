@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { widget } from './host'
+import { widget, codexView } from './host'
 import { nanoid } from 'nanoid'
 import { useFlowStore } from './stores/flowStore'
 import { useChatStore } from './stores/chatStore'
@@ -116,7 +116,14 @@ function install(data: WorkspaceData, examples: string[], id: string) {
   dbState.setState({ projects, ready: true })
   switchProject(projects.some((p) => p.id === id) ? id : projects[0].id)
 }
-export function addProject(source: WorkspaceData, example = false, point?: { x: number; y: number }) {
+export function updateCatalog(data: WorkspaceData, firstProject?: string) {
+  install(data, currentExamples(), firstProject || dbState.getState().id)
+}
+export function addProject(
+  source: WorkspaceData,
+  example = false,
+  point?: { x: number; y: number },
+) {
   const id = nanoid()
   const { data } = appendGraph(readBoard(), source, id, point)
   install(data, example ? [...currentExamples(), id] : currentExamples(), id)
@@ -197,7 +204,11 @@ export async function boot() {
           old.filter((p) => p.example).map((p) => p.id),
           id,
         )
-      else addProject(example(), true)
+      else if (codexView) {
+        const start = emptyProject('Codex')
+        start.nodes[0].data.catalog = { name: 'Codex', placeholder: true }
+        addProject(start)
+      } else addProject(example(), true)
     }
   } catch {
     fail()

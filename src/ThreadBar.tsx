@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Link2, RefreshCw } from 'lucide-react'
 import { assistantLink, connectAssistant } from './assistantLink'
-import { extension } from './host'
+import { extension, codexView } from './host'
 import { useModel } from './model'
 import {
   nativeMode,
@@ -28,7 +28,13 @@ export function ThreadBar({ node, empty }: { node: ChatNode; empty: boolean }) {
     if (mode === 'live' && online) void refreshThread(id)
   }, [mode, ref, id, online])
   useEffect(() => {
-    if (extension && config.provider === 'codex' && !node.data.codexSync && empty && !ref && !busy)
+    if (
+      (codexView || (extension && config.provider === 'codex')) &&
+      !node.data.codexSync &&
+      empty &&
+      !ref &&
+      !busy
+    )
       setNativeMode(id, true)
   }, [id, node.data.codexSync, empty, ref, busy, config.provider])
   const text =

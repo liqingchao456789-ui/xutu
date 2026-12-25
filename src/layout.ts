@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { widget } from './host'
+import { codexView, widget } from './host'
 export const layouts = { studio: '浅色画布', graph: '深色画布' }
 export type Layout = keyof typeof layouts
 function preference() {
@@ -13,7 +13,8 @@ function preference() {
 const pref = preference()
 export const skin = create<{ style: Layout; nav: boolean; chatNav: boolean }>(() => ({
   style: pref === 'graph' ? 'graph' : 'studio',
-  nav: window.innerWidth > 1040,
+  // A WebView can report its provisional size until the first layout pass.
+  nav: codexView || window.innerWidth > 1040,
   chatNav: window.innerWidth > 1040,
 }))
 export function changeLayout(style: Layout) {

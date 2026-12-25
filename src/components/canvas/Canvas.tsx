@@ -210,12 +210,25 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
           <div className="card-title">
             <code>{number(idx)}</code>
             <h3 title={data.topic}>{data.topic}</h3>
-            {data.external?.conversationId && ['chatgpt','codex'].includes(data.external.provider) && (
-              <small className="origin-mark" title={data.external.provider === 'codex' ?
-                (data.codexSync==='live'?'双向同步 Codex 原会话':'Codex 本地副本'):'已关联原会话'}>
-                {data.external.provider==='codex'?(data.codexSync==='live'?'⇄ Codex':'Codex'):'ChatGPT'}
-              </small>
-            )}
+            {data.external?.conversationId &&
+              ['chatgpt', 'codex'].includes(data.external.provider) && (
+                <small
+                  className="origin-mark"
+                  title={
+                    data.external.provider === 'codex'
+                      ? data.codexSync === 'live'
+                        ? '双向同步 Codex 原会话'
+                        : 'Codex 本地副本'
+                      : '已关联原会话'
+                  }
+                >
+                  {data.external.provider === 'codex'
+                    ? data.codexSync === 'live'
+                      ? '⇄ Codex'
+                      : 'Codex'
+                    : 'ChatGPT'}
+                </small>
+              )}
             <button
               className="icon nodrag"
               title="编辑会话"
@@ -234,8 +247,13 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
                 ?.content.replace(/[\n#*>`]/g, ' ')
                 .trim()
                 .slice(0, 120) ||
-              (data.external?.provider==='chatgpt'&&data.external.conversationId?
-                'ChatGPT 会话链接 · 未载入原文':'双击进入对话，或先查看继承的内容。')}
+              (data.catalog?.missing
+                ? '未在当前 Codex 列表中找到'
+                : data.catalog?.pending
+                  ? '双击查看 Codex 原会话'
+                  : data.external?.provider === 'chatgpt' && data.external.conversationId
+                    ? 'ChatGPT 会话链接 · 未载入原文'
+                    : '双击进入对话，或先查看继承的内容。')}
           </p>
           <div className="card-foot">
             {many && (
@@ -245,7 +263,11 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
             )}
             <span>
               <MessagesSquare size={13} />
-              {msgs?.length || 0} 条消息
+              {data.catalog?.pending
+                ? data.catalog.updatedAt
+                  ? new Date(data.catalog.updatedAt * 1000).toLocaleDateString('zh-CN')
+                  : '未打开'
+                : (msgs?.length || 0) + ' 条消息'}
             </span>
             <span>
               <Layers2 size={13} />
@@ -343,7 +365,11 @@ function Wire(props: EdgeProps<TopicEdge>) {
               <>
                 {cross && '跨项目'}
                 {cross && (muted || mode !== 'full') ? ' · ' : ''}
-                {muted && mode !== 'reference' ? '已暂停' : cross && mode === 'full' ? '' : modes[mode]}
+                {muted && mode !== 'reference'
+                  ? '已暂停'
+                  : cross && mode === 'full'
+                    ? ''
+                    : modes[mode]}
               </>
             )}
           </button>
@@ -374,8 +400,10 @@ function destination(start: string, backward: boolean, over: string) {
   if (source === target) issue = '不能连接到自身'
   else if (isRoot(nodeById(target))) issue = '项目起点不能接收连线'
   else if (isMemory(nodeById(target))) issue = '记忆块只能作为来源，请从右侧 ＋ 拖向会话'
-  else if (edges.some((e) => e.source === source && e.target === target)) issue = '已有相同方向的连线'
-  else if (!canWire({ nodes, edges, conversations: {} }, source, target)) issue = '连接后会形成循环引用'
+  else if (edges.some((e) => e.source === source && e.target === target))
+    issue = '已有相同方向的连线'
+  else if (!canWire({ nodes, edges, conversations: {} }, source, target))
+    issue = '连接后会形成循环引用'
   const paused = nodes.find((n) => n.id === target)?.data.localOnly
   return { source, target, issue, paused, cross: home(source) !== home(target) }
 }
@@ -528,7 +556,8 @@ function MapSurface() {
         data: {
           label: '',
           ...e.data,
-          lit: illum.has(e.id) || (highlighting && splitIds.has(e.source) && splitIds.has(e.target)),
+          lit:
+            illum.has(e.id) || (highlighting && splitIds.has(e.source) && splitIds.has(e.target)),
           muted: !isTransmitting(originals.get(e.id)!, byId.get(originals.get(e.id)!.target)),
         },
         className:
@@ -591,7 +620,16 @@ function MapSurface() {
           y > 65 &&
           y + size.height * v.zoom < b.clientHeight - 75
         if (!inFrame || v.zoom < 0.44) {
-          const source = target.data.memory?.sourceId
+          const source =
+            target.data.memory?.sourceId ??
+            (target.data.catalog
+              ? nodes.find(
+                  (n) =>
+                    isRoot(n) &&
+                    owner(n) === owner(target) &&
+                    Math.abs(n.position.y - target.position.y) < 720,
+                )?.id
+              : undefined)
           frame(0, source ? [source, reveal] : [reveal])
         }
         show({ reveal: '' })
@@ -614,9 +652,12 @@ function MapSurface() {
       measure.current = true
       priorFit.current = fit
       show({ projectFocus: '' })
+      const group = nodes.filter((n) => owner(n) === focusProject)
       frame(
         240,
-        nodes.filter((n) => owner(n) === focusProject).map((n) => n.id),
+        (group.some((n) => isRoot(n) && n.data.catalog) ? group.slice(0, 5) : group).map(
+          (n) => n.id,
+        ),
       )
       return
     }
@@ -629,7 +670,19 @@ function MapSurface() {
         if (frame(0, focus)) return
       }
       if (initial) rf.setViewport(initial)
-      else frame(0)
+      else if (
+        !focusId &&
+        nodes.length > 15 &&
+        nodes.some((n) => n.data.catalog && owner(n) === project)
+      ) {
+        frame(
+          0,
+          nodes
+            .filter((n) => owner(n) === project)
+            .slice(0, 5)
+            .map((n) => n.id),
+        )
+      } else frame(0)
       return
     }
     if (priorFit.current !== fit) {
@@ -774,7 +827,11 @@ function MapSurface() {
           ev.shiftKey || choosing ? toggle(n.id) : inspect(n.id, ev.clientX, ev.clientY)
         }
         onNodeDoubleClick={(ev, n) => {
-          if (choosing || ev.shiftKey || (ev.target as Element).closest('button,.react-flow__handle'))
+          if (
+            choosing ||
+            ev.shiftKey ||
+            (ev.target as Element).closest('button,.react-flow__handle')
+          )
             return
           openChat(n.id)
         }}
@@ -790,7 +847,12 @@ function MapSurface() {
         }}
         onEdgeContextMenu={(ev, e) => {
           ev.preventDefault()
-          popup({ x: ev.clientX, y: ev.clientY, project: home(originals.get(e.id)!.target), edge: e.id })
+          popup({
+            x: ev.clientX,
+            y: ev.clientY,
+            project: home(originals.get(e.id)!.target),
+            edge: e.id,
+          })
         }}
         onEdgeClick={(_, e) => (e.data?.bundled ? dialog('bridges') : dialog('edge', e.id))}
         onConnectStart={(event) => {
@@ -910,12 +972,19 @@ function MapSurface() {
             }}
           >
             <FolderOpen size={15} />
-            {projects.length} 个项目
+            {projects.length} 个
+            {allNodes.some((n) => isRoot(n) && n.data.external?.projectId === 'codex-recent')
+              ? '分组'
+              : '项目'}
           </button>
           {crossCount > 0 && (
             <>
               <i />
-              <button className="open-bridges" title="查看跨项目连线" onClick={() => dialog('bridges')}>
+              <button
+                className="open-bridges"
+                title="查看跨项目连线"
+                onClick={() => dialog('bridges')}
+              >
                 {crossCount} 条跨项目连线
               </button>
             </>
@@ -937,7 +1006,11 @@ function MapSurface() {
         <button title="缩小" onClick={() => rf.zoomOut({ duration: 140 })}>
           <Minus />
         </button>
-        <button className="percent" title="还原到 100%" onClick={() => rf.zoomTo(1, { duration: 140 })}>
+        <button
+          className="percent"
+          title="还原到 100%"
+          onClick={() => rf.zoomTo(1, { duration: 140 })}
+        >
           {Math.round(zoom * 100)}%
         </button>
         <button title="放大" onClick={() => rf.zoomIn({ duration: 140 })}>

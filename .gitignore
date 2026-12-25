@@ -50,3 +50,5 @@ plugin/widget.html
 *.zip
 
 /release/
+
+/dist-mac/

@@ -4,6 +4,7 @@ import { assistantRequest, assistantLink } from './assistantLink'
 import { create } from 'zustand'
 import { chat, flow, readBoard } from './project'
 import { resolveContext } from './utils/inheritance'
+import { pendingSources } from './utils/catalogGraph'
 import { nativeMode, sendNative } from './nativeThreads'
 
 export interface Config {
@@ -62,6 +63,13 @@ export async function submit(id: string, text: string) {
   const node = flow().nodes.find((n) => n.id === id)
   if (!node || isRoot(node) || isMemory(node)) throw Error('会话不存在。')
   const original = chat().conversations[id]
+  if (nativeMode(node) && (node.data.catalog?.pending || node.data.catalog?.missing))
+    throw Error('请先刷新并核对 Codex 原会话。')
+  if (
+    (nativeMode(node) || config.provider !== 'notes') &&
+    pendingSources(flow().nodes, resolveContext(readBoard(), id).sources).length
+  )
+    throw Error('上游会话尚未载入，请先核对来源。')
   if (nativeMode(node)) {
     const controller = new AbortController()
     useModel.setState({ busy: id, controller })

@@ -82,13 +82,16 @@ export function reconcile(id: string, thread: Thread, first = false) {
   const more = remote.slice(existing.length)
   if (more.length)
     chat().setConversationMessages(id, [...current.messages, ...asNativeMessages(more)])
-  if (first || more.length || n.data.codexSync !== 'live') {
+  if (first || more.length || n.data.codexSync !== 'live' || n.data.catalog?.pending) {
     flow().updateNodeData(id, {
+      ...(n.data.catalog ? { catalog: { ...n.data.catalog, pending: false } } : {}),
       codexSync: 'live',
       codexPrefix: prefix,
       external: {
         provider: 'codex',
-        projectId: thread.projectId,
+        projectId: n.data.catalog
+          ? (n.data.external?.projectId ?? thread.projectId)
+          : thread.projectId,
         conversationId: thread.id,
         importedCount: prefix + remote.length,
       },
@@ -171,7 +174,12 @@ export async function separateNative(id: string) {
     ],
     owner(n),
   )
-  flow().updateNodeData(id, { external: undefined, codexSync: 'off', codexPrefix: undefined })
+  flow().updateNodeData(id, {
+    external: undefined,
+    codexSync: 'off',
+    codexPrefix: undefined,
+    catalog: undefined,
+  })
   flow().updateNodeData(created, { codexSync: 'live' })
   status(id, {})
   reconcile(created, thread)
@@ -189,7 +197,20 @@ export async function sendNative(id: string, text: string, signal: AbortSignal) 
   const data = readBoard()
   const prompt = nativePrompt(data, id, text)
   const expected = visibleText(original.messages.slice(n.data.codexPrefix || 0))
-  const payload = mode === 'start' ? { prompt } : { id: ref, expected, prompt }
+  const root = data.nodes.find((r) => isRoot(r) && owner(r) === owner(n))
+  const destination =
+    root?.data.catalog && root.data.external?.provider === 'codex'
+      ? root.data.external.projectId
+      : undefined
+  if (mode === 'start' && root?.data.catalog?.missing)
+    throw Error('Codex 中找不到这个项目，请刷新目录后重试。')
+  const payload =
+    mode === 'start'
+      ? {
+          prompt,
+          ...(destination && destination !== 'codex-recent' ? { projectId: destination } : {}),
+        }
+      : { id: ref, expected, prompt }
   cancel(id)
   writing.add(id)
   status(id, { pending: true })
@@ -272,6 +293,8 @@ export function observeThreads(active: () => string) {
     const rows = flow().nodes.filter(
       (n) =>
         nativeMode(n) === 'live' &&
+        !n.data.catalog?.pending &&
+        !n.data.catalog?.missing &&
         !writing.has(n.id) &&
         !nativeState.getState().rows[n.id]?.conflict,
     )

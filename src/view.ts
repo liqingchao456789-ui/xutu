@@ -112,6 +112,7 @@ export const home = (id: string) => owner(nodeById(id))
 export const projectName = (id: string) => projectRoot(flow().nodes, home(id))?.data.topic || ''
 export function focusProject(id: string) {
   switchProject(id)
+  if(projectRoot(flow().nodes,id)?.data.catalog) setMapFold(id,false)
   resetView()
   show({ projectFocus: id })
 }
