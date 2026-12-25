@@ -54,11 +54,12 @@ test('Windows paths cover packaged desktop and npm, skipping relative paths and 
   assert(list.includes('D:\\test-app\\app\\resources\\codex.exe'))
   assert(list.includes('D:\\tools\\codex.exe'))
   assert(list.includes('E:\\new tools\\codex.exe'))
-  assert(
-    list.some((p) =>
-      p.includes('node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc'),
-    ),
-  )
+  const target = 'node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc'
+  for (const folder of ['bin', 'codex']) {
+    const file = target + '\\' + folder + '\\codex.exe'
+    assert(list.includes('D:\\tools\\' + file))
+    assert(list.includes('D:\\tools\\node_modules\\@openai\\codex\\' + file))
+  }
   assert(list.every((p) => /^[a-z]:\\/i.test(p) && p.endsWith('codex.exe')))
   assert.equal(new Set(list).size, list.length)
 })

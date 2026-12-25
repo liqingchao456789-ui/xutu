@@ -14,7 +14,9 @@ export function candidatePaths(env, installs = []) {
     for (const sub of ['app\\resources', 'resources']) {
       from(root, sub, 'codex.exe')
       from(root, sub, 'codex-cli', 'codex.exe')
+      from(root, sub, 'codex-cli', 'bin', 'codex.exe')
       from(root, sub, 'codex', 'codex.exe')
+      from(root, sub, 'codex', 'bin', 'codex.exe')
     }
   }
   from(env.USERPROFILE, '.local', 'bin', 'codex.exe')
@@ -33,10 +35,14 @@ export function candidatePaths(env, installs = []) {
       ['x64', 'x86_64'],
       ['arm64', 'aarch64'],
     ]) {
-      const bin = ['vendor', target + '-pc-windows-msvc', 'codex', 'codex.exe']
-      from(dir, ...pkg, 'node_modules', '@openai', 'codex-win32-' + arch, ...bin)
-      from(dir, 'node_modules', '@openai', 'codex-win32-' + arch, ...bin)
-      from(dir, ...pkg, ...bin)
+      // Newer npm packages use vendor/<target>/bin. Keep support for the
+      // older vendor/<target>/codex layout without invoking a shell shim.
+      for (const folder of ['bin', 'codex']) {
+        const bin = ['vendor', target + '-pc-windows-msvc', folder, 'codex.exe']
+        from(dir, ...pkg, 'node_modules', '@openai', 'codex-win32-' + arch, ...bin)
+        from(dir, 'node_modules', '@openai', 'codex-win32-' + arch, ...bin)
+        from(dir, ...pkg, ...bin)
+      }
     }
   }
   return [...paths]

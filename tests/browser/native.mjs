@@ -1,4 +1,4 @@
-// Run: node tests/browser/native.mjs [--rpc-only|--sync-only|--cross-only|--ui-only]
+// Run: node tests/browser/native.mjs [--rpc-only|--sync-only|--cross-only|--projects-only|--ui-only]
 // Local fixture only. No user profile, credentials, live model or real history.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
