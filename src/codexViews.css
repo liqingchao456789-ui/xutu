@@ -1,0 +1,173 @@
+.map-projects:has(.places-panel) {
+  z-index: 10;
+}
+.map-projects .places .open-places {
+  color: var(--muted);
+  font-weight: 450;
+  gap: 5px;
+}
+.map-projects .open-places[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.map-projects .previous-place {
+  color: var(--accent);
+  gap: 5px;
+}
+.places .places-panel {
+  width: min(294px, calc(100vw - 30px));
+  left: -6px;
+  z-index: 6;
+  max-height: calc(100dvh - 236px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  transform-origin: 20px 0;
+}
+.places-panel .places-title,
+.places-panel label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 530;
+  font-size: 12.5px;
+  padding: 7px 10px;
+  color: var(--ink);
+}
+.places-title kbd {
+  font-size: 11px;
+  font-weight: 410;
+}
+.places .dropdown .place-add {
+  justify-content: start;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.places .place-add svg {
+  flex: none;
+  color: var(--muted);
+}
+.place-name,
+.place-item,
+.remove-place,
+.place-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+}
+.places-panel .place-name {
+  padding: 4px 10px;
+  gap: 10px;
+}
+.places-panel input {
+  min-width: 0;
+  flex: 1;
+  padding: 7px 8px;
+  font-size: 13px;
+}
+.places .places-panel form p {
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.55;
+}
+.places-panel .place-actions {
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 6px;
+}
+.places .places-panel .place-actions button {
+  width: auto;
+  padding: 6px 12px;
+  justify-content: center;
+}
+.places .places-panel button.primary {
+  color: var(--inverse);
+}
+.places .place-item button {
+  width: auto;
+  min-height: 28px;
+  padding: 5px;
+  flex: none;
+  justify-content: center;
+}
+.places .place-item .place-target {
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  padding: 7px 5px;
+  text-align: left;
+  color: var(--ink);
+  justify-content: start;
+}
+.places .places-panel svg.place-preview {
+  width: 52px;
+  height: 34px;
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--plane);
+  border-radius: 5px;
+}
+.place-target small {
+  display: block;
+  font-size: 11px;
+  font-weight: 430;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.places .place-target > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.places .place-target small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.places .place-item:not(:hover, :focus-within) > button:not(.place-target) {
+  opacity: 0.62;
+}
+.places .remove-place {
+  padding: 8px 4px 8px 9px;
+  flex: 1;
+  font-size: 12px;
+}
+.places .remove-place span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 860px) {
+  .map-projects .previous-place span {
+    display: none;
+  }
+  .places .places-panel {
+    left: -120px;
+  }
+}
+@media (max-width: 640px) {
+  .map-projects .open-places span,
+  .map-projects .open-places svg:last-child {
+    display: none;
+  }
+  .map-projects .places {
+    position: static;
+  }
+  .map-projects .places-panel {
+    left: 0;
+  }
+  .map-projects .places button.open-places {
+    padding-inline: 7px;
+  }
+  [data-codex-motion] .map-projects {
+    max-width: calc(100% - 22px);
+  }
+  [data-codex-motion] .map-projects .open-bridges {
+    overflow: hidden;
+    flex-shrink: 1;
+    min-width: 26px;
+  }
+}

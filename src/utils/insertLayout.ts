@@ -1,4 +1,37 @@
 import type { ChatNode } from '../types/flow'
+import { isRoot, owner } from './projectGraph'
+
+// Hidden conversations cannot block an insertion. When their project
+// header is pushed along, its contents follow it by the very same amount.
+export function placeVisibleInsertion(
+  nodes: ChatNode[],
+  source: string,
+  middle: string,
+  target: string,
+  folded: string[],
+) {
+  if (!folded.length) return placeInsertion(nodes, source, middle, target)
+  const hidden = new Set(folded)
+  const visible = nodes.filter((n) => isRoot(n) || !hidden.has(owner(n)))
+  const changed = new Map<string, ChatNode>()
+  const movedRoots = new Map<string, { x: number; y: number }>()
+  placeInsertion(visible, source, middle, target).forEach((n, i) => {
+    const before = visible[i]
+    if (n === before) return
+    changed.set(n.id, n)
+    if (isRoot(n) && hidden.has(owner(n)))
+      movedRoots.set(owner(n), {
+        x: n.position.x - before.position.x,
+        y: n.position.y - before.position.y,
+      })
+  })
+  return nodes.map((n) => {
+    const next = changed.get(n.id)
+    if (next) return next
+    const d = movedRoots.get(owner(n))
+    return d ? { ...n, position: { x: n.position.x + d.x, y: n.position.y + d.y } } : n
+  })
+}
 
 /** Return the closest free coordinate outside the open obstacle intervals. */
 function nearest(ideal: number, obstacles: [number, number][], low = -Infinity, high = Infinity) {
@@ -6,7 +39,8 @@ function nearest(ideal: number, obstacles: [number, number][], low = -Infinity, 
   function consider(end: number) {
     if (low > end) return
     const candidate = Math.max(low, Math.min(ideal, end))
-    if (best === undefined || Math.abs(ideal - candidate) <= Math.abs(ideal - best)) best = candidate
+    if (best === undefined || Math.abs(ideal - candidate) <= Math.abs(ideal - best))
+      best = candidate
   }
   for (const [start, end] of obstacles.sort((a, b) => a[0] - b[0])) {
     consider(Math.min(start, high))
@@ -74,7 +108,9 @@ export function placeInsertion(
   // slot, put only B on the nearest free parallel lane.
   const x = nearest(
     center,
-    others.filter((n) => Math.abs(v(n) - row) < lane).map((n) => [start(n) - step, start(n) + step]),
+    others
+      .filter((n) => Math.abs(v(n) - row) < lane)
+      .map((n) => [start(n) - step, start(n) + step]),
     u(a) + step,
     start(c) - step,
   )

@@ -56,7 +56,9 @@ struct Navigation {
                   const selected = document.querySelector('.project-tree .tree .current')
                   const ready = owner === '\(owners[from])' && centered && selected?.dataset.treeNode === marked.dataset.card
                     && back.dataset.visit && !back.dataset.thread && !document.querySelector('.drawer')
-                  return {ready:!!ready,owner,centered,back:back?.dataset.thread,tree:selected?.dataset.treeNode,card:marked?.dataset.card}
+                  return {ready:!!ready,owner,centered,back:back?.dataset.thread,tree:selected?.dataset.treeNode,card:marked?.dataset.card,
+                    dx:box && box.x + box.width/2 - map.x - map.width/2,
+                    dy:box && box.y + box.height/2 - map.y - map.height/2}
                 })()
                 """
                 var state:[String:Any]=[:]
@@ -66,6 +68,11 @@ struct Navigation {
                     if state["ready"] as? Bool == true { break }
                 }
                 guard state["ready"] as? Bool == true else {print("not centered",index,state);exit(4)}
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                let stable = try? await web.evaluateJavaScript(check) as? [String:Any]
+                guard stable?["ready"] as? Bool == true else {
+                    print("moved after resize",index,stable ?? [:]);exit(12)
+                }
                 print("PASS exact ID, centered card and selected sidebar row on visit",index)
                 if index == 0 {
                     let group = """
@@ -99,6 +106,31 @@ struct Navigation {
                     """) as? Bool
                     guard restored == true else {print("project card did not reopen");exit(7)}
                     print("PASS WebKit project header, collapse from tree and expand from root")
+                    let steps = [
+                        "document.querySelector('.open-places').click()",
+                        "document.querySelector('.places-panel .place-add').click()",
+                        "document.querySelector('.place-name input').value && document.querySelector('.places-panel .primary').click()",
+                        "document.querySelector('.open-places').click()",
+                        "document.querySelector('.place-preview') && document.querySelector('.places-panel .place-add:nth-of-type(2)').click()"
+                    ]
+                    for step in steps {
+                        do { _ = try await web.evaluateJavaScript(step) }
+                        catch { print("WebKit view action failed", step, error);exit(9) }
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                    }
+                    let isolated = try? await web.evaluateJavaScript("""
+                        document.querySelectorAll('.nav-folder[aria-expanded="true"]').length === 1
+                        && document.querySelectorAll('article[data-project-root="false"]').length === 1
+                        && !!document.querySelector('.previous-place')
+                    """) as? Bool
+                    guard isolated == true else {print("could not isolate project");exit(10)}
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.previous-place').click()")
+                    try? await Task.sleep(nanoseconds: 460_000_000)
+                    let resumed = try? await web.evaluateJavaScript("""
+                        !document.querySelector('.previous-place') && document.querySelectorAll('article[data-project-root="false"]').length === 2
+                    """) as? Bool
+                    guard resumed == true else {print("previous view missing");exit(11)}
+                    print("PASS WebKit save and preview, toggle only project and restore previous view")
                 }
                 if index<2 {
                     _ = try? await web.evaluateJavaScript("""

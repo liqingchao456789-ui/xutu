@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { observeThreads } from './nativeThreads'
 import { watchCatalog } from './catalog'
 import { CatalogBar, DiscoveryMenuItem } from './CatalogBar'
+import { motion } from './codexMotion'
+import './codexMotion.css'
 import { plugin, widget, codexView } from './host'
 import { PluginActions } from './PluginActions'
 import { skin, setNav } from './layout'
@@ -333,8 +335,26 @@ export default function App() {
     return () => window.removeEventListener('popstate', pop)
   }, [])
   const { saving, error } = dbState()
+  const { reduce, system } = motion()
   useEffect(() => observeThreads(() => see().active), [])
   useEffect(watchCatalog, [])
+  useEffect(() => {
+    if (!codexView) return
+    // At narrow widths the navigator is a floating drawer. Never open it
+    // over the user's current card just because the host window resized.
+    const small = window.matchMedia('(max-width: 1040px)')
+    let wide = { nav: skin.getState().nav, chatNav: skin.getState().chatNav }
+    function fit() {
+      if (small.matches) {
+        const { nav, chatNav } = skin.getState()
+        wide = { nav, chatNav }
+        skin.setState({ nav: false, chatNav: false })
+      } else skin.setState(wide)
+    }
+    if (small.matches) fit()
+    small.addEventListener('change', fit)
+    return () => small.removeEventListener('change', fit)
+  }, [])
   const busy = useModel((s) => s.busy)
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -403,6 +423,7 @@ export default function App() {
   return (
     <div
       className={'app ' + style + (nav ? ' with-nav' : '') + (active && !list ? ' reading' : '')}
+      data-codex-motion={codexView ? (reduce || system ? 'reduced' : 'full') : undefined}
     >
       <Nav />
       <div className="desk">

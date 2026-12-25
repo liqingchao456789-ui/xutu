@@ -3,8 +3,20 @@ import { Bookmark, BookmarkPlus, Locate, Trash2, X } from 'lucide-react'
 import type { ChatNodeData } from './types/flow'
 import { activeRoot, dbState } from './storage'
 import { chat, flow, newPosition, size } from './project'
-import { dialog, home, names, nodeById, openSource, projectName, revealNode, say, see } from './view'
+import {
+  dialog,
+  home,
+  names,
+  nodeById,
+  openSource,
+  projectName,
+  revealNode,
+  say,
+  see,
+} from './view'
 import { useModel } from './model'
+import { mapFolds } from './folds'
+import { placementNodes } from './utils/foldLayout'
 import './memory.css'
 
 type Memory = NonNullable<ChatNodeData['memory']>
@@ -29,7 +41,11 @@ function createMemory(memory: Memory, name = '') {
     x: anchor.position.x + size.width / 2,
     y: anchor.position.y + size.height / 2 + 202,
   }
-  const position = newPosition(point)!
+  const { ids, shifts } = mapFolds.getState()
+  const position = newPosition(
+    point,
+    see().focusId ? undefined : placementNodes(flow().nodes, pid, ids, shifts),
+  )!
   const id = flow().addChatNode(position, { topic, memory, projectId: pid, created: Date.now() })
   chat().initConversation(id)
   revealNode(id)
@@ -140,7 +156,13 @@ function excerpt(history: HTMLElement | null): SelectionCopy | null {
   return sourceMessageId && text ? { text, sourceMessageId } : null
 }
 
-export function MemoryDrop({ id, history }: { id: string; history: RefObject<HTMLDivElement | null> }) {
+export function MemoryDrop({
+  id,
+  history,
+}: {
+  id: string
+  history: RefObject<HTMLDivElement | null>
+}) {
   const [selection, setSelection] = useState<SelectionCopy | null>(null)
   const drag = useRef<SelectionCopy | null>(null)
   const [over, setOver] = useState(false)
@@ -154,7 +176,8 @@ export function MemoryDrop({ id, history }: { id: string; history: RefObject<HTM
       if (!selected || !e.dataTransfer || !(e.target instanceof Node)) return
       const target = e.target instanceof Element ? e.target : e.target.parentElement
       if (
-        target?.closest<HTMLElement>('[data-message-id]')?.dataset.messageId !== selected.sourceMessageId
+        target?.closest<HTMLElement>('[data-message-id]')?.dataset.messageId !==
+        selected.sourceMessageId
       )
         return
       drag.current = selected

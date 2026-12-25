@@ -47,6 +47,7 @@ export type Popup = {
   node?: string
   edge?: string
   point?: { x: number; y: number }
+  canvasPoint?: { x: number; y: number }
   tree?: boolean
 }
 type Visual = {
@@ -139,7 +140,7 @@ export function toggleProjectDisplay(id: string, source: 'tree' | 'map' | 'heade
   // Making a project current must not collapse another open directory.
   if (current !== id && !isTreeFolded(current)) setTreeFolded(current, false)
   setTreeFolded(id, !folded)
-  setMapFold(id, !folded)
+  setMapFold(id, !folded, true)
   switchProject(id)
   closePanel()
   show({
@@ -178,7 +179,9 @@ export function dialog(modal: Dialog, item = '') {
     search: false,
     newPoint:
       (modal === 'new' || modal === 'memory') && see().menu === 'context'
-        ? see().popup?.point
+        ? modal === 'new'
+          ? (see().popup?.canvasPoint ?? see().popup?.point)
+          : see().popup?.point
         : undefined,
   })
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
-import { widget } from './host'
+import { codexView, widget } from './host'
+import { motion, setReduceMotion } from './codexMotion'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
 import {
@@ -44,6 +45,7 @@ export const number = (index: number) => String(index).padStart(2, '0')
 export function LayoutSwitch() {
   const style = skin((s) => s.style)
   const menu = view((s) => s.menu)
+  const { reduce, system } = motion()
   return (
     <div className="menu-parent layout-switch">
       <button title="切换界面" onClick={() => show({ menu: menu === 'layout' ? '' : 'layout' })}>
@@ -65,6 +67,21 @@ export function LayoutSwitch() {
               {style === k && <Check size={15} />}
             </button>
           ))}
+          {codexView && (
+            <>
+              <hr />
+              <button
+                aria-label="减少动效"
+                aria-pressed={reduce || system}
+                disabled={system}
+                title={system ? '已跟随 macOS 的减少动态效果设置' : '关闭画布移动和界面过渡'}
+                onClick={() => setReduceMotion(!reduce)}
+              >
+                <span>{system ? '减少动效 · 跟随系统' : '减少动效'}</span>
+                {(reduce || system) && <Check size={15} />}
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

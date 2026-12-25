@@ -1,0 +1,214 @@
+/* Motion is scoped to the Codex desktop canvas. Geometry stays on the
+   React Flow wrappers so the ports keep their actual hit areas. */
+[data-codex-motion='full'] {
+  --ease-out: cubic-bezier(0.2, 0.72, 0.22, 1);
+  --float-in: xutu-surface 166ms var(--ease-out) backwards;
+}
+@keyframes xutu-surface {
+  from {
+    opacity: 0;
+    translate: var(--enter-x, 0) var(--enter-y, 5px);
+    scale: var(--enter-scale, 0.99);
+  }
+}
+@keyframes xutu-fade {
+  from {
+    opacity: 0.22;
+  }
+}
+@keyframes xutu-breathe {
+  0% {
+    scale: 0.81;
+    opacity: 0.36;
+  }
+  49% {
+    scale: 1.085;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes xutu-wire {
+  0% {
+    stroke-dashoffset: 0.26;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  77% {
+    opacity: 0.8;
+  }
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+[data-codex-motion='full']
+  :is(
+    .dropdown,
+    .results,
+    .project-popup,
+    .sheet,
+    .toast,
+    .splice-notice,
+    .layout-confirmation,
+    .finder,
+    .focus-strip,
+    .link-hint,
+    .selection
+  ) {
+  animation: var(--float-in);
+}
+[data-codex-motion='full'] .dropdown {
+  transform-origin: top right;
+  --enter-y: -5px;
+  --enter-scale: 0.98;
+}
+[data-codex-motion='full'] .places-panel {
+  transform-origin: 20px top;
+}
+[data-codex-motion='full'] .arrange-menu {
+  transform-origin: bottom right;
+  --enter-y: 5px;
+}
+[data-codex-motion='full'] .project-popup {
+  transform-origin: top left;
+  --enter-y: -3px;
+}
+[data-codex-motion='full'] .sheet {
+  animation-duration: 195ms;
+  --enter-y: 10px;
+}
+[data-codex-motion='full'] .inherit-panel {
+  --enter-scale: 1;
+  --enter-y: 0;
+  animation: var(--float-in);
+  animation-duration: 195ms;
+}
+[data-codex-motion='full'] .inherit-panel.right {
+  --enter-x: 14px;
+}
+[data-codex-motion='full'] .inherit-panel.left {
+  --enter-x: -14px;
+}
+[data-codex-motion='full'] .inherit-panel.top {
+  --enter-y: -12px;
+}
+[data-codex-motion='full'] .inherit-panel.bottom {
+  --enter-y: 12px;
+}
+[data-codex-motion='full']
+  :is(
+    .project-tree .tree,
+    .list-page,
+    .mapBox .react-flow__background,
+    .drawer-head,
+    .origins,
+    .linked-thread
+  ) {
+  animation: xutu-fade 150ms var(--ease-out) backwards;
+}
+[data-codex-motion='full'] .drawer .history {
+  --enter-y: 9px;
+  --enter-scale: 1;
+  animation: var(--float-in);
+  animation-duration: 210ms;
+}
+[data-codex-motion='full'] .drawer .composer-wrap {
+  --enter-y: 12px;
+  --enter-scale: 1;
+  animation: var(--float-in);
+  animation-delay: 32ms;
+}
+[data-codex-motion='full'] .navigator .fold-arrow svg,
+[data-codex-motion='full'] .project-status .status-arrow {
+  transition: transform 165ms var(--ease-out);
+}
+[data-codex-motion='full'] .title-btn[aria-expanded='true'] .status-arrow {
+  transform: rotate(-180deg);
+}
+[data-codex-motion='full']
+  :is(.chosen, .map-projects .previous-place svg, .layout-commands .auto-check, .catalog-new svg) {
+  animation: xutu-breathe 220ms var(--ease-out) backwards;
+}
+[data-codex-motion='full']
+  :is(.map-projects, .tools, header, .catalog-bar, .composer-bar, .navigator, .inspect-head)
+  button {
+  transition:
+    background-color 120ms,
+    color 120ms,
+    box-shadow 140ms,
+    scale 120ms var(--ease-out);
+}
+[data-codex-motion='full']
+  :is(.map-projects, .tools, header, .catalog-bar, .composer-bar, .navigator, .inspect-head)
+  button:active:not(:disabled) {
+  scale: 0.974;
+  transition-duration: 55ms;
+}
+[data-codex-motion='full'] .mapBox .card {
+  transition:
+    box-shadow 150ms var(--ease-out),
+    border-color 140ms,
+    background-color 140ms;
+}
+[data-codex-motion='full']
+  .mapBox:not(.linking, .splicing)
+  .react-flow__node:not(.current, .dragging)
+  .card:not([data-codex-current]):hover {
+  box-shadow:
+    0 3px 11px #151b2b12,
+    0 1px 3px #1822370c;
+}
+[data-codex-motion='full'] .react-flow__node.dragging .card {
+  box-shadow:
+    0 9px 24px #101b3221,
+    0 2px 6px #101b3214;
+}
+[data-codex-motion='full'] .react-flow__handle {
+  transition:
+    background-color 120ms,
+    box-shadow 145ms,
+    color 120ms;
+}
+[data-codex-motion='full'] .react-flow__handle:hover {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+[data-codex-motion='full'] .react-flow__handle svg {
+  transition: rotate 170ms var(--ease-out);
+}
+[data-codex-motion='full'] .react-flow__handle.source:hover svg {
+  rotate: 90deg;
+}
+[data-codex-motion='full'] .react-flow__edge-path {
+  transition:
+    stroke 155ms,
+    stroke-width 135ms;
+}
+[data-codex-motion] .wire-trace {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 0.21 1.05;
+  opacity: 0;
+  stroke-width: 4;
+}
+[data-codex-motion='full'] .wire-trace {
+  animation: xutu-wire 540ms cubic-bezier(0.3, 0.22, 0.32, 1) both;
+}
+[data-codex-motion] .locate-ring {
+  position: absolute;
+  inset: -3px;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  opacity: 0;
+}
+[data-codex-motion='reduced'] *,
+[data-codex-motion='reduced'] *::before,
+[data-codex-motion='reduced'] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}

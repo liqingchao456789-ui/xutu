@@ -13,7 +13,7 @@ import {
   projectRoot,
   withoutProject,
 } from './utils/projectGraph'
-import { setMapFold } from './folds'
+import { initializeFoldLayout, makeRoomForArrivals, setMapFold, setMapFolds } from './folds'
 
 type Project = { id: string; name: string; example: boolean; rootId: string }
 type Legacy = Omit<Project, 'rootId'> & { data: WorkspaceData; updated: number }
@@ -131,8 +131,11 @@ export function addProject(
 }
 export function addCanvas(source: WorkspaceData, folded: string[]) {
   const { data, projects } = appendGraph(readBoard(), source)
-  for (const id of folded) if (projects.has(id)) setMapFold(projects.get(id)!, true)
   install(data, currentExamples(), Array.from(projects.values())[0])
+  setMapFolds(
+    folded.filter((id) => projects.has(id)).map((id) => projects.get(id)!),
+    true,
+  )
 }
 export function deleteProject(id: string) {
   if (fault || !activeRoot(id)) return
@@ -191,8 +194,10 @@ export async function boot() {
       /* memory only */
     }
     const saved = await get<Saved | undefined>('canvas', 'main')
-    if (saved) install(saved.data, saved.examples, id)
-    else {
+    if (saved) {
+      install(saved.data, saved.examples, id)
+      initializeFoldLayout(dbState.getState().id)
+    } else {
       initial = true
       const old = await get<Legacy[]>('projects')
       old.sort((a, b) => Number(b.id === id) - Number(a.id === id) || b.updated - a.updated)
@@ -218,6 +223,8 @@ export async function boot() {
     if (s.conversations !== b.conversations) schedule()
   })
   useFlowStore.subscribe((s, b) => {
+    if (codexView && s.nodes.length > b.nodes.length)
+      makeRoomForArrivals(b.nodes, dbState.getState().id)
     if (
       s.edges !== b.edges ||
       s.nodes.length !== b.nodes.length ||

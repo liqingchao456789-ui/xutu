@@ -30,6 +30,10 @@ export function setTreeFolds(ids: string[], folded: boolean) {
     Object.entries(useTreeFolds.getState()).filter(([key]) => known.has(key)),
   )
   for (const id of ids) if (known.has(id)) next[id] = folded
+  applyTreeFolds(next)
+}
+
+export function applyTreeFolds(next: Record<string, boolean>) {
   useTreeFolds.setState(next, true)
   try {
     localStorage.setItem(treeKey, JSON.stringify(next))

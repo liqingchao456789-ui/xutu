@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { exerciseViews } from './codexViews.mjs'
 
 const dist = process.env.XUTU_DIST || fileURLToPath(new URL('../../dist/', import.meta.url))
 const out = process.env.XUTU_BIG_OUT || (await mkdtemp(join(tmpdir(), 'xutu-desktop-')))
@@ -521,6 +522,20 @@ try {
   await shot('dark')
   assert.equal(await marked.locator('h3').innerText(), selected.title)
   await restoreLayout()
+  await exerciseViews({
+    page,
+    button,
+    folder,
+    projectRoot,
+    status,
+    shot,
+    graph,
+    enter,
+    selected,
+    response,
+    addSession: () => threads.unshift(thread(805, projects[7], '收纳尺寸和复测清单')),
+  })
+  assert.deepEqual([...new Set(bodies)], [neighbor.id])
   assert.deepEqual(issues, [])
   console.log(
     'PASS desktop matching, distinct selection, no refocus on polling, late entry, both arrangements and undo',

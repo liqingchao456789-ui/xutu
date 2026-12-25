@@ -43,7 +43,9 @@ export function arrange(only?: string) {
     let y = anchor.top
     // Auto-arranging a single imported project must not move an existing group.
     if (only) {
-      for (const n of nodes.filter((n) => !ids.has(n.id)).sort((a, b) => a.position.y - b.position.y)) {
+      for (const n of nodes
+        .filter((n) => !ids.has(n.id))
+        .sort((a, b) => a.position.y - b.position.y)) {
         if (
           n.position.x + 300 > anchor.left &&
           n.position.x < anchor.left + box.right - box.left + 40 &&
@@ -114,7 +116,14 @@ export function addChats(rows: ImportedChat[], projectId = '') {
   loadBoard({ nodes, edges, conversations })
   return ids
 }
-function node(id: string, topic: string, x: number, y: number, icon?: string, brief?: string): ChatNode {
+function node(
+  id: string,
+  topic: string,
+  x: number,
+  y: number,
+  icon?: string,
+  brief?: string,
+): ChatNode {
   return {
     id,
     type: 'chat',
@@ -229,16 +238,16 @@ export function example() {
   return data
 }
 
-export function newPosition(point?: { x: number; y: number }) {
+export function newPosition(point?: { x: number; y: number }, nodes = flow().nodes) {
   if (!point) return
   const left = point.x - size.width / 2,
     top = point.y - size.height / 2
-  const nodes = flow().nodes
   // If the click was right next to a card, put the new one beside it.
   const free = (x: number, y: number) =>
     nodes.every(
       (n) =>
-        Math.abs(n.position.x - x) >= size.width + 20 || Math.abs(n.position.y - y) >= size.height + 20,
+        Math.abs(n.position.x - x) >= size.width + 20 ||
+        Math.abs(n.position.y - y) >= size.height + 20,
     )
   if (free(left, top)) return { x: left, y: top }
   const options = nodes.flatMap((n) => [

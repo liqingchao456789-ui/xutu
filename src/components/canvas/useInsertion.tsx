@@ -6,7 +6,10 @@ import { flow, readBoard, size } from '../../project'
 import { names, say, see, show } from '../../view'
 import { isMemory, isRoot } from '../../utils/projectGraph'
 import { spliceSession } from '../../utils/wiring'
-import { placeInsertion } from '../../utils/insertLayout'
+import { placeVisibleInsertion } from '../../utils/insertLayout'
+import { mapFolds } from '../../folds'
+import { animateArrangement } from '../../codexMotion'
+import { shiftNodes, unproject, type Shifts } from '../../utils/foldLayout'
 import type { ChatNode, TopicEdge } from '../../types/flow'
 import './insertion.css'
 
@@ -33,7 +36,9 @@ type Receipt = {
 // Record the actual SVG curves once, in graph coordinates. Neither a moving
 // card nor the transparent pointer target above a wire affects its geometry.
 function paths(box: HTMLElement, id: string, edges: TopicEdge[]) {
-  const eligible = new Map(edges.filter((e) => e.source !== id && e.target !== id).map((e) => [e.id, e]))
+  const eligible = new Map(
+    edges.filter((e) => e.source !== id && e.target !== id).map((e) => [e.id, e]),
+  )
   const strokes: Stroke[] = []
   for (const el of box.querySelectorAll<SVGPathElement>('.react-flow__edge-path')) {
     if (el.closest('.proxy-wire')) continue
@@ -76,7 +81,11 @@ function nearest(session: Gesture, p: XYPosition, range: number, zoom: number) {
   return winner && (runnerUp - best) * zoom < 1 ? 'overlap' : winner
 }
 
-export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: TopicEdge[]) {
+export function useInsertion(
+  box: RefObject<HTMLDivElement | null>,
+  edges: TopicEdge[],
+  shifts: Shifts,
+) {
   const rf = useReactFlow<ChatNode, TopicEdge>()
   const session = useRef<Gesture | null>(null)
   const [candidate, paint] = useState<Preview | null>(null)
@@ -120,7 +129,9 @@ export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: Topic
   }
   function restore(g: Gesture) {
     flow().setNodes(
-      flow().nodes.map((n) => (n.id === g.id ? { ...n, position: g.position, dragging: false } : n)),
+      flow().nodes.map((n) =>
+        n.id === g.id ? { ...n, position: g.position, dragging: false } : n,
+      ),
     )
   }
   useEffect(() => {
@@ -157,7 +168,8 @@ export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: Topic
     }
   }, [])
   const start: OnNodeDrag<ChatNode> = (event, node, group) => {
-    if (!box.current || isRoot(node) || isMemory(node) || group.length !== 1 || see().choosing) return
+    if (!box.current || isRoot(node) || isMemory(node) || group.length !== 1 || see().choosing)
+      return
     const pen = document.createElement('canvas').getContext('2d')
     if (!pen) return
     pen.lineCap = 'round'
@@ -224,14 +236,37 @@ export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: Topic
     const ids = [source, node.id, target]
     try {
       const next = spliceSession(current, result.edge.id, node.id)
-      const placed = placeInsertion(current.nodes, source, node.id, target)
-      const before = new Map(current.nodes.map((n) => [n.id, n.id === g.id ? g.position : n.position]))
+      const projected = shiftNodes(current.nodes, shifts)
+      const onMap = placeVisibleInsertion(
+        projected,
+        source,
+        node.id,
+        target,
+        shifts.size ? mapFolds.getState().ids : [],
+      )
+      const placed = onMap.map((n, i) =>
+        n === projected[i]
+          ? current.nodes[i]
+          : { ...n, position: unproject(n.position, n.data.projectId ?? '', shifts) },
+      )
+      const before = new Map(
+        current.nodes.map((n) => [n.id, n.id === g.id ? g.position : n.position]),
+      )
       const after = new Map(placed.map((n) => [n.id, n.position]))
       const camera = rf.getViewport()
+      animateArrangement()
       useFlowStore.setState({ nodes: placed, edges: next.edges })
       show({ selected: '', toast: '', menu: '' })
-      const adjusted = ensureVisible(placed, ids, camera)
-      setReceipt({ before, after, camera, adjusted, ids, edges: next.edges, previous: current.edges })
+      const adjusted = ensureVisible(onMap, ids, camera)
+      setReceipt({
+        before,
+        after,
+        camera,
+        adjusted,
+        ids,
+        edges: next.edges,
+        previous: current.edges,
+      })
     } catch (e) {
       restore(g)
       say((e as Error).message)
@@ -245,6 +280,7 @@ export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: Topic
         b = before.get(n.id)
       return b && n.position.x === a?.x && n.position.y === a.y ? { ...n, position: b } : n
     })
+    animateArrangement()
     useFlowStore.setState({ nodes, edges: previous })
     const v = rf.getViewport()
     if (
@@ -262,7 +298,9 @@ export function useInsertion(box: RefObject<HTMLDivElement | null>, edges: Topic
     <div
       role="status"
       className={
-        'link-hint' + (target || preview.issue ? ' splice-hint' : '') + (preview.issue ? ' warning' : '')
+        'link-hint' +
+        (target || preview.issue ? ' splice-hint' : '') +
+        (preview.issue ? ' warning' : '')
       }
     >
       {preview.issue ? (

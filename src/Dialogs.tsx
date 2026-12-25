@@ -14,7 +14,7 @@ import { useChatStore } from './stores/chatStore'
 import { setMapFold } from './folds'
 import { isMemory, isRoot } from './utils/projectGraph'
 import { MemoryEditor } from './Memory'
-import { widget, extension } from './host'
+import { widget, extension, codexView } from './host'
 import { overlay } from './catalog'
 import { Handoff } from './Handoff'
 import { dbState, addProject, deleteProject, switchProject } from './storage'
@@ -530,13 +530,20 @@ function Help() {
         </>
       )}
       <b>从项目开始</b>
-      <div>
-        {extension &&
-          '点「添加已有会话」可直接选择已打开的 ChatGPT 标签页。需要正文时，请在原网页选中文字，右键选择「将选中文字加入叙图」。连接本机后，也可以按项目选择 Codex 会话，双击卡片直接提问。'}
-        选择「导入对话或项目」，可同时读入多个解压后的 ChatGPT
-        会话文件。有可靠的项目归属时可按组导入。再次导入到同一项目时，只追加可核对的新消息，保留现有布局和连线。右键「带回
-        ChatGPT」可预览或复制选中的参考内容，不会自动改变账号里的原会话。
-      </div>
+      {codexView ? (
+        <div>
+          画布会自动发现本机 Codex 项目和会话。按 ⌘K
+          搜索标题，或点「定位新会话」找到刚加入的块。双击会话可读取正文，发送问题时会接续同一段对话。
+        </div>
+      ) : (
+        <div>
+          {extension &&
+            '点「添加已有会话」可直接选择已打开的 ChatGPT 标签页。需要正文时，请在原网页选中文字，右键选择「将选中文字加入叙图」。连接本机后，也可以按项目选择 Codex 会话，双击卡片直接提问。'}
+          选择「导入对话或项目」，可同时读入多个解压后的 ChatGPT
+          会话文件。有可靠的项目归属时可按组导入。再次导入到同一项目时，只追加可核对的新消息，保留现有布局和连线。右键「带回
+          ChatGPT」可预览或复制选中的参考内容，不会自动改变账号里的原会话。
+        </div>
+      )}
       <div>
         在画布上点项目卡或目录里的项目名，展开或折叠这组对话。点小箭头可单独收起一侧。右上角显示当前项目和数量，点开可定位、新建或编辑项目。聊天时点项目名只展开或折叠目录。
       </div>
@@ -544,6 +551,18 @@ function Help() {
         项目起点记录共同背景。「新会话」会从这里开始。单击对话块查看来源，双击进入对话。点「返回画布」或按
         Esc 回到原位置。按 ⌘ K 或 Ctrl K 搜索。
       </div>
+      {codexView && (
+        <>
+          <b>自动靠拢和视图书签</b>
+          <div>
+            收起项目后，周围的项目会靠拢，重新展开时自动让出位置。要保持各项目的位置固定，在右下角「整理选项」里关闭「折叠时自动靠拢」。在顶部「切换界面」里可以开启「减少动效」。
+          </div>
+          <div>
+            按 B
+            打开「视图书签」，可将展开的项目、当前位置和缩放保存在本机。右键项目选「只展开此项目」，临时收起其他项目。点「返回上个视图」即可恢复。
+          </div>
+        </>
+      )}
       <b>整理画布</b>
       <div>
         右下角点「整理画布」按项目和上下游排列，旁边的箭头可以只整理当前项目。右键项目也能单独整理。连线和正文保持不变。点「撤销」或用整理菜单恢复上次的位置。
@@ -594,12 +613,16 @@ function Help() {
       </div>
       <b>保存和迁移</b>
       <div>
-        {widget ? '这是临时画布，退出前请导出备份。' : '项目保存在当前浏览器的本地数据库。'}
+        {widget
+          ? '这是临时画布，退出前请导出备份。'
+          : overlay
+            ? '画布和视图书签保存在这台 Mac 上。书签单独保存，不随画布备份导出。'
+            : '项目保存在当前浏览器的本地数据库。'}
         「导出整个画布」包含所有项目及跨项目连线。「导出项目备份」仅保留当前项目和内部连线。请在换浏览器、清除网站数据前导出备份。
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.12 · 基于{' '}
+        叙图 {codexView ? '1.13' : '1.12'} · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}

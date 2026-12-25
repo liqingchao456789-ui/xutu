@@ -4,6 +4,8 @@ import { useMemo } from 'react'
 import type { ChatNode } from '../../types/flow'
 import { isRoot, owner } from '../../utils/projectGraph'
 import { toggleProjectDisplay, popup } from '../../view'
+import { spaceLabels } from '../../utils/overviewLabels'
+import { codexView } from '../../host'
 
 // Below a quarter of full size even the larger overview type is hard to read.
 // Keep the names at screen size, without changing the nodes' saved geometry.
@@ -30,32 +32,48 @@ export function ProjectLabels({
       })
       .sort((a, b) => Number(b.id === current) - Number(a.id === current))
   }, [nodes, folds, current])
-  const used: { left: number; top: number; size: number }[] = []
+  const items = groups.map(({ id, root, count, folded }) => {
+    const cx = x + (root.position.x + 130) * zoom,
+      cy = y + (root.position.y + 74) * zoom
+    const name = root.data.topic
+    const size = Math.min(
+      152,
+      Math.max(88, Array.from(name).length * 13 + 54 + String(count).length * 6),
+    )
+    const left = Math.max(
+      6,
+      Math.min(cx + (folded ? -130 * zoom : 130 * zoom - size), width - size - 6),
+    )
+    return { id, root, cx, cy, name, count, folded, size, left, top: cy - 15 }
+  })
+  const positions = spaceLabels(items, width, height, codexView)
   return (
     <div className="project-labels">
-      {groups.map(({ id, root, count, folded }) => {
-        const cx = x + (root.position.x + 130) * zoom,
-          cy = y + (root.position.y + 74) * zoom
-        if (cx < 0 || cx > width || cy < 0 || cy > height) return null
-        const name = root.data.topic
-        const size = Math.min(
-          152,
-          Math.max(88, Array.from(name).length * 13 + 54 + String(count).length * 6),
-        )
-        const left = Math.max(
-          6,
-          Math.min(cx + (folded ? -130 * zoom : 130 * zoom - size), width - size - 6),
-        )
-        const top = cy - 15
-        // Omit a label on very dense, hand-arranged maps instead of obscuring another one.
-        if (
-          used.some(
-            (p) =>
-              Math.abs(p.top - top) < 34 && p.left < left + size + 5 && left < p.left + p.size + 5,
-          )
-        )
-          return null
-        used.push({ left, top, size })
+      {codexView && (
+        <svg aria-hidden="true" width="100%" height="100%">
+          {items.map(({ id, cx, cy, size }) => {
+            const p = positions.get(id)
+            if (!p) return null
+            const at = Math.max(p.left + 8, Math.min(cx, p.left + size - 8))
+            if (Math.hypot(cx - at, cy - p.top - 15) < 18) return null
+            return (
+              <line
+                key={id}
+                x1={cx}
+                y1={cy}
+                x2={at}
+                y2={p.top + 15}
+                stroke="var(--muted)"
+                strokeOpacity={0.45}
+              />
+            )
+          })}
+        </svg>
+      )}
+      {items.map(({ id, root, name, folded, count, size }) => {
+        const position = positions.get(id)
+        if (!position) return null
+        const { left, top } = position
         const Icon = folded ? Folder : FolderOpen
         return (
           <button

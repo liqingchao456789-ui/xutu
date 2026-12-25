@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { assistantRequest } from './assistantLink'
 import { setMapFolds } from './folds'
+import { play } from './codexMotion'
 import { codexView, plugin } from './host'
 import { useModel } from './model'
 import { readBoard } from './project'
@@ -91,6 +92,14 @@ function onEntry(event: Event) {
   if (!visit || visit === catalog.getState().visit) return
   const entry = desktopId(detail?.threadId)
   catalog.setState({ visit, entry })
+  play(
+    document.querySelector('.app main'),
+    [
+      { opacity: 0.62, translate: '0 5px' },
+      { opacity: 1, translate: '0 0' },
+    ],
+    165,
+  )
   followUntil = 0
   show({ codexHere: '', center: '' })
   if (!see().modal) {
@@ -146,7 +155,7 @@ export async function discover(manual = false) {
     const merged = mergeCatalog(board, list, ignored)
     if (merged.data !== board) {
       updateCatalog(merged.data, merged.initial ? merged.first : undefined)
-      setMapFolds(merged.fold, true)
+      setMapFolds(merged.fold, true, false, merged.initial ? undefined : dbState.getState().id)
       if (merged.initial && merged.first && !see().active)
         show((s) => ({
           fit: s.fit + 1,

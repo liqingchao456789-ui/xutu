@@ -1,4 +1,6 @@
 import { useMemo, useRef, useEffect } from 'react'
+import { codexView } from './host'
+import { onlyProject } from './codexPlaces'
 import {
   BookmarkPlus,
   Check,
@@ -119,6 +121,12 @@ export function ProjectStatus() {
               </button>
             )}
           </div>
+          {codexView && onMap && projects.length > 1 && (
+            <button className="only-project" disabled={!!busy} onClick={() => onlyProject(id)}>
+              <FolderOpen size={15} />
+              只展开此项目
+            </button>
+          )}
           <hr />
           <p className="switch-heading">切换项目</p>
           <div className="project-list" ref={projectList}>

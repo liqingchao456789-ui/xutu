@@ -1,5 +1,11 @@
 import { skin } from '../../layout'
-import { mapFolds, setMapFold, setMapFolds } from '../../folds'
+import { codexView } from '../../host'
+import { CodexViews } from '../../CodexViews'
+import { duration as motionTime, pulseCard } from '../../codexMotion'
+import { useCanvasEffects } from './useCanvasEffects'
+import { mapFolds, noShifts, setMapFold, setMapFolds } from '../../folds'
+import { shiftNodes, unproject } from '../../utils/foldLayout'
+import { useFoldMotion } from './useFoldMotion'
 import { setTreeFolds } from '../../projectTree'
 import { useInsertion } from './useInsertion'
 import './connections.css'
@@ -8,7 +14,7 @@ import { isMemory, isRoot, owner, visibleGraph, focusedGraph } from '../../utils
 import './shared.css'
 import { Inspect } from '../../Inspect'
 import { number } from '../../Navigator'
-import { useMemo, useEffect, useState, memo, useRef } from 'react'
+import { useMemo, useEffect, useLayoutEffect, useState, memo, useRef } from 'react'
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -105,7 +111,7 @@ function FoldButton({ project }: { project: string }) {
       onClick={(event) => {
         event.stopPropagation()
         closePanel()
-        setMapFold(project, !folded)
+        setMapFold(project, !folded, true)
       }}
     >
       {folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
@@ -319,6 +325,7 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
           </Handle>
         </>
       )}
+      {codexView && <span className="locate-ring" aria-hidden="true" />}
       {chosen && (
         <b className="chosen">
           <Check size={14} />
@@ -379,10 +386,21 @@ function Wire(props: EdgeProps<TopicEdge>) {
           strokeDasharray: muted ? '5 5' : undefined,
         }}
       />
+      {codexView && active && !muted && bundled !== -1 && (
+        <path
+          d={path}
+          className="wire-trace"
+          pathLength={1}
+          fill="none"
+          pointerEvents="none"
+          aria-hidden="true"
+        />
+      )}
       {bundled !== -1 && (cross || muted || mode !== 'full') && (
         <EdgeLabelRenderer>
           <button
             className={'edge-caption nodrag nopan' + (cross ? ' shared-wire' : '')}
+            data-edge-key={codexView ? props.id : undefined}
             title={cross ? '跨项目继承设置' : '上下文继承'}
             style={{ transform: `translate(-50%,-50%) translate(${x}px,${y}px)` }}
             onClick={() => (bundled > 1 ? dialog('bridges') : dialog('edge', props.id))}
@@ -436,25 +454,44 @@ function destination(start: string, backward: boolean, over: string) {
   return { source, target, issue, paused, cross: home(source) !== home(target) }
 }
 
-const cameras = new globalThis.Map<string, Viewport>()
+type StoredCamera = Viewport & { width?: number; height?: number }
+const cameras = new globalThis.Map<string, StoredCamera>()
+function resizeCamera(v: StoredCamera, box: HTMLElement | null): Viewport {
+  if (
+    !codexView ||
+    !box ||
+    !v.width ||
+    !v.height ||
+    !Number.isFinite(v.width) ||
+    !Number.isFinite(v.height)
+  )
+    return v
+  return {
+    zoom: v.zoom,
+    x: v.x + (box.clientWidth - v.width) / 2,
+    y: v.y + (box.clientHeight - v.height) / 2,
+  }
+}
 function getCamera(key: string) {
   const stored = cameras.get(key)
   if (stored) return stored
   try {
     const v = JSON.parse(sessionStorage.getItem(key) || 'null')
     if (v && [v.x, v.y, v.zoom].every(Number.isFinite) && v.zoom >= 0.06 && v.zoom <= 2.4)
-      return v as Viewport
+      return v as StoredCamera
   } catch {
     /* memory only */
   }
 }
 
 function MapSurface() {
-  const allNodes = useFlowStore((s) => s.nodes)
+  const savedNodes = useFlowStore((s) => s.nodes)
   const allEdges = useFlowStore((s) => s.edges)
-  const folds = mapFolds((s) => s.ids)
+  const { ids: folds, shifts: mapShifts, animate } = mapFolds()
   const projects = dbState((s) => s.projects)
   const focusId = view((s) => s.focusId)
+  const shifts = focusId ? noShifts : mapShifts
+  const allNodes = useMemo(() => shiftNodes(savedNodes, shifts), [savedNodes, shifts])
   const direction = view((s) => s.direction)
   const reveal = view((s) => s.reveal)
   const folded = !focusId && projects.every((p) => folds.includes(p.id))
@@ -470,7 +507,9 @@ function MapSurface() {
   const originals = useMemo(() => new globalThis.Map(allEdges.map((e) => [e.id, e])), [allEdges])
   const byId = useMemo(() => new globalThis.Map(allNodes.map((n) => [n.id, n])), [allNodes])
   const box = useRef<HTMLDivElement>(null)
-  const insertion = useInsertion(box, allEdges)
+  const delta = useFoldMotion(shifts, animate && !focusId, box, nodes, edges)
+  useCanvasEffects(box, folds, allEdges)
+  const insertion = useInsertion(box, allEdges, shifts)
   const moving = insertion.preview
   const spliceEdge = moving?.edge
   const spliceInvalid = !!moving?.issue
@@ -515,6 +554,26 @@ function MapSurface() {
   const { zoom } = useViewport()
   const rf = useReactFlow<ChatNode, TopicEdge>()
   const ready = useNodesInitialized()
+  // Codex can resize while showing the canvas, or while the user is
+  // reading a conversation. Keep the point under the centre stationary.
+  const area = useRef({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const b = box.current
+    if (!codexView || !b) return
+    area.current = { width: b.clientWidth, height: b.clientHeight }
+    const observer = new ResizeObserver(() => {
+      if (!b.clientWidth || !b.clientHeight) return
+      const old = area.current
+      if (old.width === b.clientWidth && old.height === b.clientHeight) return
+      area.current = { width: b.clientWidth, height: b.clientHeight }
+      if (!measure.current || see().active || see().center) return
+      const camera = resizeCamera({ ...rf.getViewport(), ...old }, b)
+      rf.setViewport(camera)
+      remember(camera)
+    })
+    observer.observe(b)
+    return () => observer.disconnect()
+  }, [rf, focusId, direction])
   const context = useMemo(
     () => resolveContext({ nodes: allNodes, edges: allEdges, conversations: {} }, active),
     [active, allNodes, allEdges],
@@ -531,7 +590,7 @@ function MapSurface() {
     }
   const display = useMemo(
     () =>
-      nodes.map((n) => ({
+      shiftNodes(nodes, delta).map((n) => ({
         ...n,
         draggable: focusId && isRoot(n) ? false : n.draggable,
         className:
@@ -565,6 +624,7 @@ function MapSurface() {
       })),
     [
       nodes,
+      delta,
       active,
       edges,
       context,
@@ -632,7 +692,8 @@ function MapSurface() {
       y: (b.clientHeight - z * (top + bottom)) / 2 - 4,
       zoom: z,
     }
-    rf.setViewport(camera, { duration })
+    if (codexView) area.current = { width: b.clientWidth, height: b.clientHeight }
+    rf.setViewport(camera, { duration: motionTime(duration) })
     if (ids) remember(camera)
     return true
   }
@@ -652,8 +713,13 @@ function MapSurface() {
           x: b.clientWidth / 2 - (target.position.x + size.width / 2) * z,
           y: b.clientHeight / 2 - (target.position.y + size.height / 2) * z,
         }
+        // A new native visit can arrive between WebKit layout and the
+        // ResizeObserver notification. This camera already uses the new
+        // dimensions. Don't compensate it for the same resize twice.
+        if (codexView) area.current = { width: b.clientWidth, height: b.clientHeight }
         rf.setViewport(camera)
         remember(camera)
+        pulseCard(center)
         show({ center: '' })
         return
       }
@@ -729,7 +795,7 @@ function MapSurface() {
           const nearby = projectPreview(group)
           if (nearby.length === 1) {
             rf.setCenter(root.position.x + size.width / 2, root.position.y + size.height / 2, {
-              duration: 180,
+              duration: motionTime(180),
               zoom: Math.min(1.15, Math.max(0.68, v.zoom), (b.clientWidth - 56) / size.width),
             })
           } else frame(180, nearby)
@@ -760,8 +826,11 @@ function MapSurface() {
         show({ splitFocus: [] })
         if (frame(0, focus)) return
       }
-      if (initial) rf.setViewport(initial)
-      else if (
+      if (initial) {
+        const b = box.current
+        if (codexView && b) area.current = { width: b.clientWidth, height: b.clientHeight }
+        rf.setViewport(resizeCamera(initial, b))
+      } else if (
         !focusId &&
         nodes.length > 15 &&
         nodes.some((n) => n.data.catalog && owner(n) === project)
@@ -810,9 +879,10 @@ function MapSurface() {
       focusCamera.current = v
       return
     }
-    cameras.set(cameraKey, v)
+    const saved = codexView ? { ...v, ...area.current } : v
+    cameras.set(cameraKey, saved)
     try {
-      sessionStorage.setItem(cameraKey, JSON.stringify(v))
+      sessionStorage.setItem(cameraKey, JSON.stringify(saved))
     } catch {
       /* memory only */
     }
@@ -822,7 +892,7 @@ function MapSurface() {
     if (n)
       rf.setCenter(n.position.x + 130, n.position.y + 74, {
         zoom: Math.max(zoom, 0.85),
-        duration: 200,
+        duration: motionTime(200),
       })
   }
   // Commit exactly once, on release. React Flow's handle-only onConnect
@@ -846,7 +916,7 @@ function MapSurface() {
               : '已连接 · 点击连线可设置继承方式',
         )
     } else if (to === '' && !backward && Math.hypot(point.x - start.x, point.y - start.y) >= 18) {
-      const xy = rf.screenToFlowPosition(point)
+      const xy = unproject(rf.screenToFlowPosition(point), home(s.fromNode.id), shifts)
       branch([s.fromNode.id], { x: xy.x, y: xy.y - size.height / 2 })
     }
   }
@@ -908,8 +978,14 @@ function MapSurface() {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={(changes) => {
-          const updates = changes.filter((c) => c.type === 'dimensions' || c.type === 'position')
-          for (const c of changes) {
+          const updates = changes
+            .filter((c) => c.type === 'dimensions' || c.type === 'position')
+            .map((c) =>
+              c.type === 'position' && c.position
+                ? { ...c, position: unproject(c.position, owner(byId.get(c.id)), shifts) }
+                : c,
+            )
+          for (const c of updates.slice()) {
             if (c.type !== 'position' || !c.position) continue
             const n = nodeById(c.id)
             if (!n || !isRoot(n)) continue
@@ -954,7 +1030,14 @@ function MapSurface() {
           ev.preventDefault()
           const x = ev.clientX,
             y = ev.clientY
-          popup({ x, y, project, point: rf.screenToFlowPosition({ x, y }) })
+          const screenPoint = rf.screenToFlowPosition({ x, y })
+          popup({
+            x,
+            y,
+            project,
+            point: unproject(screenPoint, project, shifts),
+            canvasPoint: screenPoint,
+          })
         }}
         onNodeContextMenu={(ev, n) => {
           ev.preventDefault()
@@ -1011,7 +1094,11 @@ function MapSurface() {
         onPaneClick={closePanel}
         onDoubleClick={(ev) => {
           if ((ev.target as Element).classList.contains('react-flow__pane')) {
-            const xy = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY })
+            const xy = unproject(
+              rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }),
+              project,
+              shifts,
+            )
             branch([activeRoot()], { x: xy.x - 130, y: xy.y - 74 })
           }
         }}
@@ -1045,7 +1132,7 @@ function MapSurface() {
         )}
       </ReactFlow>
       {zoom < 0.26 && projects.length > 1 && !focusId && !drag && !moving && !choosing && (
-        <ProjectLabels nodes={allNodes} folds={folds} current={project} />
+        <ProjectLabels nodes={shiftNodes(allNodes, delta)} folds={folds} current={project} />
       )}
       {focusId && !drag && !moving && (
         <div className="focus-strip" role="group" aria-label="局部聚焦">
@@ -1080,60 +1167,65 @@ function MapSurface() {
           </button>
         </div>
       )}
-      {!focusId && projects.length > 1 && !drag && !moving && !choosing && (
+      {!focusId && (projects.length > 1 || codexView) && !drag && !moving && !choosing && (
         <div className="map-projects">
-          <button
-            title="查看全部项目"
-            onClick={() => {
-              closePanel()
-              frame()
-            }}
-          >
-            <FolderOpen size={15} />
-            {projects.length} 个
-            {allNodes.some((n) => isRoot(n) && n.data.external?.projectId === 'codex-recent')
-              ? '分组'
-              : '项目'}
-          </button>
-          {crossCount > 0 && (
+          {projects.length > 1 && (
             <>
+              <button
+                title="查看全部项目"
+                onClick={() => {
+                  closePanel()
+                  frame()
+                }}
+              >
+                <FolderOpen size={15} />
+                {projects.length} 个
+                {allNodes.some((n) => isRoot(n) && n.data.external?.projectId === 'codex-recent')
+                  ? '分组'
+                  : '项目'}
+              </button>
+              {crossCount > 0 && (
+                <>
+                  <i />
+                  <button
+                    className="open-bridges"
+                    title="查看跨项目连线"
+                    onClick={() => dialog('bridges')}
+                  >
+                    {crossCount} 条跨项目连线
+                  </button>
+                </>
+              )}
               <i />
               <button
-                className="open-bridges"
-                title="查看跨项目连线"
-                onClick={() => dialog('bridges')}
+                onClick={() => {
+                  closePanel()
+                  const collapse = projects.every((p) => !folds.includes(p.id))
+                  const ids = projects.map((p) => p.id)
+                  setMapFolds(ids, collapse, codexView)
+                  setTreeFolds(ids, collapse)
+                  reframe()
+                }}
               >
-                {crossCount} 条跨项目连线
+                {projects.some((p) => folds.includes(p.id)) ? '全部展开' : '全部收起'}
               </button>
             </>
           )}
-          <i />
-          <button
-            onClick={() => {
-              closePanel()
-              const collapse = projects.every((p) => !folds.includes(p.id))
-              const ids = projects.map((p) => p.id)
-              setMapFolds(ids, collapse)
-              setTreeFolds(ids, collapse)
-              reframe()
-            }}
-          >
-            {projects.some((p) => folds.includes(p.id)) ? '全部展开' : '全部收起'}
-          </button>
+          {codexView && <CodexViews />}
         </div>
       )}
       <div className="tools glass">
-        <button title="缩小" onClick={() => rf.zoomOut({ duration: 140 })}>
+        <button title="缩小" onClick={() => rf.zoomOut({ duration: motionTime(140) })}>
           <Minus />
         </button>
         <button
           className="percent"
           title="还原到 100%"
-          onClick={() => rf.zoomTo(1, { duration: 140 })}
+          onClick={() => rf.zoomTo(1, { duration: motionTime(140) })}
         >
           {Math.round(zoom * 100)}%
         </button>
-        <button title="放大" onClick={() => rf.zoomIn({ duration: 140 })}>
+        <button title="放大" onClick={() => rf.zoomIn({ duration: motionTime(140) })}>
           <Plus />
         </button>
         <i />

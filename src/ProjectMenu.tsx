@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
 import { organize } from './Arrange'
+import { onlyProject } from './codexPlaces'
+import { codexView } from './host'
 import {
   FolderPlus,
+  FolderOpen,
   LayoutGrid,
   LocateFixed,
   BookmarkPlus,
@@ -18,7 +21,8 @@ import {
 } from 'lucide-react'
 import { isRoot, isMemory } from './utils/projectGraph'
 import { dbState, activeRoot, switchProject } from './storage'
-import { newPosition } from './project'
+import { flow, newPosition } from './project'
+import { placementNodes } from './utils/foldLayout'
 import {
   branch,
   closePanel,
@@ -167,7 +171,11 @@ export function ProjectMenu({ target }: { target: Popup }) {
         onClick={() => {
           if (!choose()) return
           if (isTreeFolded(id)) setTreeFolded(id, false)
-          branch([activeRoot(id)], newPosition(point))
+          const { ids, shifts } = mapFolds.getState()
+          branch(
+            [activeRoot(id)],
+            newPosition(point, focusId ? undefined : placementNodes(flow().nodes, id, ids, shifts)),
+          )
         }}
       >
         <MessageSquarePlus />
@@ -208,6 +216,20 @@ export function ProjectMenu({ target }: { target: Popup }) {
               在画布定位
             </button>
           )}
+          {codexView && canArrange && (node || tree) && dbState.getState().projects.length > 1 && (
+            <button
+              role="menuitem"
+              disabled={busy}
+              onClick={() => {
+                if (window.innerWidth <= 1040) setNav(false, false)
+                show({ menu: '' })
+                onlyProject(id)
+              }}
+            >
+              <FolderOpen />
+              只展开此项目
+            </button>
+          )}
           {canArrange && (
             <button role="menuitem" onClick={() => organize(tree || node ? id : undefined)}>
               <LayoutGrid />
@@ -223,7 +245,7 @@ export function ProjectMenu({ target }: { target: Popup }) {
                   show({ menu: fromRail ? 'tree' : '' })
                 } else {
                   closePanel()
-                  setMapFold(id, !folded)
+                  setMapFold(id, !folded, true)
                 }
               }}
             >

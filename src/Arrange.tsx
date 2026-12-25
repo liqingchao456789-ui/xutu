@@ -1,17 +1,27 @@
 import { useEffect, useState } from 'react'
-import { useReactFlow, type Viewport } from '@xyflow/react'
+import { useReactFlow, useStoreApi, type Viewport } from '@xyflow/react'
 import { create } from 'zustand'
-import { ChevronUp, Folder, LayoutGrid, Undo2, X } from 'lucide-react'
+import { ChevronUp, Folder, LayoutGrid, Undo2, X, Check, Shrink } from 'lucide-react'
 import { dbState } from './storage'
+import { codexView } from './host'
+import { animateArrangement } from './codexMotion'
 import { flow } from './project'
 import { useFlowStore } from './stores/flowStore'
 import { applyPositions, planArrangement, type PositionChanges } from './utils/arrangeCanvas'
 import { owner } from './utils/projectGraph'
-import { mapFolds } from './folds'
+import { mapFolds, refreshFoldLayout, setAutoFoldLayout } from './folds'
+import type { Shifts } from './utils/foldLayout'
+import type { ChatNode } from './types/flow'
 import { say, see, show, view } from './view'
 import './arrange.css'
 
-type Placement = { changes: PositionChanges; camera: Viewport }
+type Placement = {
+  changes: PositionChanges
+  camera: Viewport
+  shifts: Shifts
+  folds: string[]
+  automatic: boolean
+}
 const history = create<{ last?: Placement; request?: { project?: string; undo?: boolean } }>(
   () => ({}),
 )
@@ -28,8 +38,10 @@ function undo() {
 export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]) => unknown }) {
   const { request, last } = history()
   const rf = useReactFlow()
+  const surface = useStoreApi<ChatNode>()
   const open = view((s) => s.menu === 'arrange')
   const current = dbState((s) => s.id)
+  const { ids, shifts, auto } = mapFolds()
   const project = dbState((s) => s.projects.find((p) => p.id === current))
   const [notice, setNotice] = useState<{ text: string } | null>(null)
   const [fit, setFit] = useState<{ project?: string } | null>(null)
@@ -49,7 +61,12 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
         say('位置已被修改，保留当前布局')
         return
       }
+      animateArrangement()
       flow().setNodes(restored)
+      refreshFoldLayout(
+        undefined,
+        last.folds === ids && last.automatic === auto ? last.shifts : undefined,
+      )
       rf.setViewport(last.camera)
       say(moved === last.changes.size ? '已撤销整理' : '已恢复未手动调整的块')
       return
@@ -59,8 +76,12 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
       say('已经整理好了')
       return
     }
-    history.setState({ last: { changes, camera: rf.getViewport() } })
+    history.setState({
+      last: { changes, camera: rf.getViewport(), shifts, folds: ids, automatic: auto },
+    })
+    animateArrangement()
     flow().setNodes(applyPositions(nodes, changes))
+    refreshFoldLayout(request.project)
     const name = request.project
       ? dbState.getState().projects.find((p) => p.id === request.project)?.name
       : ''
@@ -148,6 +169,46 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
               <LayoutGrid size={15} />
               整理整个画布
             </button>
+            {codexView && (
+              <button
+                aria-pressed={auto}
+                title="按可见内容调整项目间距，保留组内布局"
+                onClick={() => {
+                  const camera = rf.getViewport()
+                  const { width, height } = surface.getState()
+                  const center = {
+                    x: (width / 2 - camera.x) / camera.zoom,
+                    y: (height / 2 - camera.y) / camera.zoom,
+                  }
+                  let anchor = current,
+                    best = Infinity
+                  for (const n of surface.getState().nodes) {
+                    const d = Math.hypot(
+                      n.position.x + 130 - center.x,
+                      n.position.y + 74 - center.y,
+                    )
+                    if (d < best) {
+                      best = d
+                      anchor = owner(n)
+                    }
+                  }
+                  const before = shifts.get(anchor)
+                  animateArrangement()
+                  setAutoFoldLayout(!auto, anchor)
+                  const after = mapFolds.getState().shifts.get(anchor)
+                  rf.setViewport({
+                    zoom: camera.zoom,
+                    x: camera.x + ((before?.x ?? 0) - (after?.x ?? 0)) * camera.zoom,
+                    y: camera.y + ((before?.y ?? 0) - (after?.y ?? 0)) * camera.zoom,
+                  })
+                  show({ menu: '' })
+                }}
+              >
+                <Shrink size={15} />
+                折叠时自动靠拢
+                {auto && <Check size={15} className="auto-check" />}
+              </button>
+            )}
             <hr />
             <button disabled={!last} onClick={undo}>
               <Undo2 size={15} />
