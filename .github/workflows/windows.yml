@@ -27,6 +27,24 @@ jobs:
             $p = Start-Process -FilePath $file -ArgumentList '/silent /install' -Wait -PassThru
             if ($p.ExitCode) { throw 'WebView2 Runtime setup failed.' }
           }
+      - name: Verify project discovery and two-way sync with Codex and a local test model
+        shell: pwsh
+        run: |
+          # Test-only CLI. The distributed packages contain no Codex executable or test data.
+          $env:XUTU_TEST_BIN = Join-Path $env:RUNNER_TEMP 'isolated npm'
+          $pkg = Join-Path $env:XUTU_TEST_BIN 'node_modules\@openai\codex-win32-x64'
+          New-Item -ItemType Directory -Path $pkg -Force | Out-Null
+          $file = Join-Path $env:RUNNER_TEMP 'codex-win32.tgz'
+          Invoke-WebRequest 'https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-win32-x64.tgz' -OutFile $file
+          $digest = '77696f2fcf4f1b622a50ea05eba11e18e50ff6cc215dc5c3ae370452a7f4a04c1aea35166c61a98baa67656ba0af852caac1cd70f80c940e499c720d447ea0d1'
+          if ((Get-FileHash -Path $file -Algorithm SHA512).Hash -ne $digest) { throw 'Test CLI digest mismatch.' }
+          tar.exe -xzf $file --strip-components 1 -C $pkg
+          if ($LASTEXITCODE) { throw 'Failed to extract the CLI test package.' }
+          $env:XUTU_TEST_CLI = (Get-ChildItem -Path $pkg -Filter codex.exe -Recurse -File -ErrorAction Stop | Select-Object -First 1).FullName
+          node tests/browser/native.mjs --projects-only
+          if ($LASTEXITCODE) { throw 'Native project test failed.' }
+          node tests/browser/native.mjs --cross-only
+          if ($LASTEXITCODE) { throw 'Native sync test failed.' }
       - name: Build, launch and test both portable and installed editions
         shell: pwsh
         run: ./windows/build.ps1 -Smoke

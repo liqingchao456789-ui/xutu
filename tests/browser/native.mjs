@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { mkdtemp, mkdir, writeFile, realpath, rm, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, isAbsolute } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import * as zlib from 'node:zlib'
@@ -15,12 +15,21 @@ const cli =
   process.env.XUTU_TEST_CLI ||
   '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
 const chromiumPath = process.env.CHROMIUM
+const windows = process.platform === 'win32'
+const winRoot = process.env.SystemRoot
+const original = process.cwd()
+if (windows) {
+  const { candidatePaths } = await import('../../windows/paths.mjs')
+  assert(isAbsolute(cli) && cli.endsWith('.exe') && winRoot)
+  assert(candidatePaths({ PATH: process.env.XUTU_TEST_BIN }).includes(cli))
+  console.log('PASS find the native Windows CLI in an isolated npm installation')
+}
 const root = await realpath(await mkdtemp(join(tmpdir(), 'xutu-native19-')))
 const cwd = join(root, 'empty-project'),
   home = join(root, 'home'),
   codex = join(root, 'codex'),
   temp = join(root, 'tmp')
-const exe = join(root, 'isolated-codex'),
+const exe = windows ? cli : join(root, 'isolated-codex'),
   log = join(root, 'cli.log')
 for (const dir of [cwd, home, codex, temp]) await mkdir(dir)
 process.chdir(cwd)
@@ -96,7 +105,10 @@ async function setup() {
   const base = 'http://127.0.0.1:' + local.address().port
   const proxy = 'http://127.0.0.1:1'
   const env = {
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    PATH: windows ? join(winRoot, 'System32') : '/usr/bin:/bin:/usr/sbin:/sbin',
+    ...(windows
+      ? { SystemRoot: winRoot, TEMP: temp, TMP: temp, LOCALAPPDATA: home, APPDATA: home }
+      : {}),
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: codex,
@@ -137,6 +149,12 @@ async function setup() {
     'project_doc_max_bytes=0',
     'chatgpt_base_url="' + base + '"',
   ]
+  // The Windows CI job uses the native executable with a fresh user directory,
+  // no login, and only the in-process model configured in this temporary home.
+  if (windows) {
+    await writeFile(join(codex, 'config.toml'), config.join('\n') + '\n', { flag: 'wx' })
+    return
+  }
   // Enforce isolation even if the caller replaces its child environment.
   const shell = [
     '#!/bin/sh',
@@ -156,7 +174,7 @@ async function setup() {
   await writeFile(exe, shell.join('\n') + '\n', { mode: 0o700 })
 }
 
-async function rpcProcess(step) {
+async function rpcProcess(step, experimental = false) {
   const disable = (
     'goals sleep_tool browser_use_external shell_tool plugins browser_use apps computer_use ' +
     'image_generation hooks memories multi_agent_v2 multi_agent view_image code_mode ' +
@@ -196,10 +214,11 @@ async function rpcProcess(step) {
     return packet.result
   }
   try {
-    await rpc('initialize', {
+    const hello = await rpc('initialize', {
       clientInfo: { name: 'xutu', title: '叙图离线测试', version: '1.9.0' },
-      capabilities: null,
+      capabilities: experimental ? { experimentalApi: true, requestAttestation: false } : null,
     })
+    assert.equal(await realpath(hello.codexHome), codex)
     send({ method: 'initialized', params: {} })
     return await step(rpc, wait)
   } finally {
@@ -352,6 +371,36 @@ async function testInterop() {
     'PASS two-way interop: raw native writer → syncThread → raw reader, syncThread → raw writer → watch → syncThread',
   )
 }
+async function testProject() {
+  const { syncThread, listCatalog } = await import('../../codex-library.mjs')
+  const title = '会话画布测试项目'
+  const { project } = await rpcProcess(
+    (rpc) =>
+      rpc('project/create', {
+        idempotencyKey: crypto.randomUUID(),
+        name: title,
+        roots: [{ path: cwd }],
+      }),
+    true,
+  )
+  const catalog = () => listCatalog(exe, {}, AbortSignal.timeout(24000))
+  const first = await catalog()
+  assert.equal(first.projects.find((p) => p.id === project.id)?.name, title)
+  const made = (
+    await syncThread(exe, { projectId: project.id, prompt: prompts[0] }, AbortSignal.timeout(24000))
+  ).thread
+  assert.deepEqual(made.messages, expected.slice(0, 2))
+  assert.equal((await catalog()).threads.find((t) => t.id === made.id)?.projectId, project.id)
+  assert.equal(await ask(made.id, prompts[1]), made.id)
+  assert.deepEqual(
+    (await syncThread(exe, { id: made.id }, AbortSignal.timeout(24000))).thread.messages,
+    expected,
+  )
+  validateRequests()
+  console.log(
+    'PASS project discovery, first message in an empty project, same thread, upstream context and native reply',
+  )
+}
 async function testUI() {
   const { chromium } = await import('playwright-core')
   const { createThreadmapServer } = await import('../../server.mjs')
@@ -439,12 +488,13 @@ async function testUI() {
 try {
   await setup()
   const mode = process.argv[2] || '--cross-only'
-  if (!['--ui-only', '--rpc-only', '--sync-only', '--cross-only'].includes(mode))
+  if (!['--ui-only', '--rpc-only', '--sync-only', '--cross-only', '--projects-only'].includes(mode))
     throw Error('Unknown test mode')
   if (mode === '--ui-only') await testUI()
   if (mode === '--rpc-only') await testRpc()
   if (mode === '--sync-only') await testLibrary()
   if (mode === '--cross-only') await testInterop()
+  if (mode === '--projects-only') await testProject()
 } catch (e) {
   console.error(e)
   console.log('loopback fixture count', calls.length)
@@ -453,7 +503,7 @@ try {
 } finally {
   local.close()
   local.closeAllConnections()
-  process.chdir('/')
+  process.chdir(original)
   await delay(950)
   await rm(root, { recursive: true, force: true, maxRetries: 3 })
 }
