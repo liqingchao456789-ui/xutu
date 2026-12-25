@@ -54,11 +54,13 @@ if __name__ == "__main__":
         raise ValueError("Version mismatch. Rebuild both distributions before packaging.")
     common = identity(
         "LICENSE", "README.md", "docs/画布使用说明.md", "docs/canvas.png",
+        "docs/chatgpt-tabs.png", "docs/codex-threads.png", "docs/answer.png", "docs/excerpt.png",
         "docs/launcher.png", "docs/project-import.png", "docs/handoff.png", "examples/跨项目示例.json",
         "examples/记忆与聚焦示例.json", "examples/ChatGPT-项目导入示例.json",
     )
     pack("chrome", {
         **common, **assets("dist-extension"),
+        **identity("启动叙图助手.command","server.mjs","bridge.mjs","codex-library.mjs"),
         **{f: "dist-extension/" + f for f in ("manifest.json", "source.js", "worker.js", "inline.js", "composer.js")},
     })
     pack("chatgpt-mcp", {
@@ -68,6 +70,6 @@ if __name__ == "__main__":
         "third-party-licenses.txt": "dist-widget/third-party-licenses.txt",
     })
     pack("local", {
-        **common, **identity("打开叙图.command", "server.mjs"),
+        **common, **identity("打开叙图.command", "server.mjs","bridge.mjs","codex-library.mjs","启动叙图助手.command"),
         **{"dist/" + f: path for f, path in assets("dist").items()},
     })

@@ -1,6 +1,6 @@
 {
   "name": "xutu-threadmap",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,8 +10,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.app.json && vite build",
-    "test": "vitest run src && node --test tests/server.test.mjs plugin/*.test.mjs",
+    "test": "vitest run src && node --test tests/*.test.mjs plugin/*.test.mjs",
     "start": "node server.mjs",
+    "helper": "node server.mjs --helper",
     "build:plugins": "tsc -p tsconfig.app.json && vite build --mode extension --outDir dist-extension && vite build --mode widget --outDir dist-widget && node plugin/build.mjs"
   },
   "dependencies": {

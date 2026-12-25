@@ -1,4 +1,4 @@
-import { inline } from './inline'
+import { assistantLink, connectAssistant } from './assistantLink'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -18,12 +18,12 @@ import {
 } from 'lucide-react'
 import { useChatStore } from './stores/chatStore'
 import { useFlowStore } from './stores/flowStore'
-import { label, submit, useModel } from './model'
+import { label, setConfig, submit, useModel } from './model'
 import { resolveContext } from './utils/inheritance'
 import { SourceList } from './Inspect'
 import { SplitNotice } from './Split'
 import { MemoryDrop } from './Memory'
-import { plugin } from './host'
+import { plugin, extension, widget, originalChat } from './host'
 import { branch, backToMap, dialog, names, openChat, show, view } from './view'
 import { Glyph } from './components/canvas/Canvas'
 export function Drawer({ id }: { id: string }) {
@@ -37,7 +37,11 @@ export function Drawer({ id }: { id: string }) {
   const messages = conversations[id].messages
   const { drafts, message, focus } = view()
   const draft = drafts[id] || ''
-  const { config, busy, controller } = useModel()
+  const { config, busy, controller, codex } = useModel()
+  const link = assistantLink()
+  const needsLink = extension && !link.online && config.provider !== 'notes'
+  const originalId =
+    n.data.external?.provider === 'chatgpt' ? n.data.external.conversationId : undefined
   const notes = config.provider === 'notes'
   const [error, setError] = useState('')
   const [expanded, expand] = useState(false)
@@ -61,6 +65,23 @@ export function Drawer({ id }: { id: string }) {
   async function send() {
     const text = draft.trim()
     if (!text || busy) return
+    if (needsLink) {
+      void connectAssistant()
+      return
+    }
+    if (extension && config.provider === 'codex' && !link.codex) {
+      dialog('model')
+      return
+    }
+    if (
+      extension &&
+      config.provider === 'compatible' &&
+      !config.apiKey &&
+      config.endpoint.startsWith('https://api.openai.com')
+    ) {
+      dialog('model')
+      return
+    }
     setError('')
     try {
       await submit(id, text)
@@ -98,6 +119,23 @@ export function Drawer({ id }: { id: string }) {
         </button>
       </div>
       <SplitNotice id={id} />
+      {originalId && (
+        <div className="linked-thread">
+          <span>
+            {n.data.external?.importedCount === 0
+              ? '已关联 ChatGPT，仅使用画布中的文字。'
+              : '已关联 ChatGPT。'}{' '}
+            在这里提问会继续本地副本。
+          </span>
+          <button
+            onClick={() =>
+              originalChat(originalId)?.catch(() => setError('请在 ChatGPT 打开原会话。'))
+            }
+          >
+            打开原会话
+          </button>
+        </div>
+      )}
       <div className="origins">
         <div className="origin-top">
           <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
@@ -136,13 +174,13 @@ export function Drawer({ id }: { id: string }) {
                 : n.data.localOnly
                   ? '已暂停继承，当前只读取本段历史。'
                   : '可在「接到前面」中选择已有会话。'}
-              {plugin
+              {widget
                 ? '可以在这里记笔记，选「带回 ChatGPT」后到原对话继续提问。'
                 : notes
                   ? '当前为本地笔记，选择模型后即可与 AI 对话。'
                   : '发送前可预览上下文。'}
             </p>
-            {notes && !plugin && (
+            {notes && !widget && (
               <button className="soft" onClick={() => dialog('model')}>
                 选择模型
               </button>
@@ -208,6 +246,19 @@ export function Drawer({ id }: { id: string }) {
       </div>
       <div className="composer-wrap">
         {error && <div className="error">{error}</div>}
+        {needsLink && (
+          <div className="link-hint-row">
+            <span>
+              {link.error ||
+                (link.busy
+                  ? '请在打开的本机页面确认授权。问题已保留。'
+                  : '先启动扩展目录中的「启动叙图助手.command」，连接后即可在这里提问。')}
+            </span>
+            <button disabled={link.busy} onClick={connectAssistant}>
+              连接本机
+            </button>
+          </div>
+        )}
         {busy && busy !== id && (
           <button className="soft" onClick={() => openChat(busy)}>
             查看生成中的会话
@@ -237,31 +288,44 @@ export function Drawer({ id }: { id: string }) {
               }
             }}
             placeholder={
-              inline
-                ? '写下问题，点「带回 ChatGPT」预览继承内容。按 Enter 仅记为笔记。'
-                : plugin
-                  ? '记一条笔记，内容只留在画布中…'
-                  : notes
-                    ? '记录一条笔记，或在下方切换模型…'
-                    : '继续提问…'
+              widget
+                ? '记一条笔记，内容只留在画布中…'
+                : notes
+                  ? '记录一条笔记，或切换到 AI 提问…'
+                  : '向当前对话提问，自动带上已启用的上游…'
             }
           />
           <div className="composer-bar">
-            {plugin ? (
-              <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>
-            ) : (
-              <button disabled={!!busy} onClick={() => dialog('model')}>
-                {label(config)}
+            {!widget && (
+              <button title="模型设置" disabled={!!busy} onClick={() => dialog('model')}>
+                {notes ? '本地笔记 · 切换模型' : label(config)}
                 <ChevronDown size={14} />
               </button>
             )}
+            {!plugin && notes && codex && (
+              <button
+                disabled={!!busy}
+                title="切换到本机 Codex，提问会使用账号额度"
+                onClick={() => {
+                  setConfig({ ...config, provider: 'codex', model: '', apiKey: '' })
+                  input.current?.focus()
+                }}
+              >
+                用 Codex 提问
+              </button>
+            )}
+            {plugin && <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>}
             {busy === id ? (
               <button className="primary icon" title="停止生成" onClick={() => controller?.abort()}>
                 <Square size={16} />
               </button>
             ) : (
-              <button className="primary" disabled={!draft.trim() || !!busy} onClick={send}>
-                {notes ? '记录' : '发送'}
+              <button
+                className="primary"
+                disabled={!draft.trim() || !!busy || (needsLink && link.busy)}
+                onClick={send}
+              >
+                {notes ? '记录' : needsLink ? '连接后提问' : extension ? '提问' : '发送'}
                 <ArrowUp size={16} />
               </button>
             )}

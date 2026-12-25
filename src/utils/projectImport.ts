@@ -45,7 +45,8 @@ export function initialSelection(chats: ImportedChat[], host?: External) {
   const index = host?.conversationId
     ? chats.findIndex(
         (c) =>
-          c.external?.provider === host.provider && c.external.conversationId === host.conversationId,
+          c.external?.provider === host.provider &&
+          c.external.conversationId === host.conversationId,
       )
     : -1
   const group = host?.projectId
@@ -133,7 +134,8 @@ export function planImport(
       const ref = nodes.get(id)?.data.external
       // A shortened prefix may be a deliberate local split. Never undo it.
       if (
-        !local?.length ||
+        !local ||
+        (!local.length && ref?.importedCount !== 0) ||
         (ref?.importedCount !== undefined && ref.importedCount !== local.length) ||
         !samePrefix(local, row.messages)
       ) {
@@ -160,7 +162,8 @@ export function applyUpdates(board: WorkspaceData, plan: ImportPlan): WorkspaceD
     const local = conversations[n.id]
     const messages = [...local.messages, ...row.messages.slice(local.messages.length)]
     conversations[n.id] = { ...local, messages }
-    const external = { ...n.data.external!, importedCount: messages.length }
+    const external = { ...row.external, ...n.data.external!, importedCount: messages.length }
+    if (row.external?.projectId && !external.projectId) external.projectId = row.external.projectId
     return { ...n, data: { ...n.data, external } }
   })
   return { ...board, nodes, conversations }

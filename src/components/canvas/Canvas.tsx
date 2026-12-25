@@ -228,7 +228,8 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
                 ?.content.replace(/[\n#*>`]/g, ' ')
                 .trim()
                 .slice(0, 120) ||
-              '双击进入对话，或先查看继承的内容。'}
+              (data.external?.provider==='chatgpt'&&data.external.conversationId?
+                'ChatGPT 会话链接 · 未载入原文':'双击进入对话，或先查看继承的内容。')}
           </p>
           <div className="card-foot">
             {many && (

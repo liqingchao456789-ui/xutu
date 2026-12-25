@@ -1,3 +1,13 @@
+import { create } from 'zustand'
+
+export const useExcerpt = create<{
+  value?: { text: string; title: string; conversationId?: string; projectId?: string }
+}>(() => ({}))
+
+function clearExcerpt() {
+  if (useExcerpt.getState().value) useExcerpt.setState({ value: undefined })
+}
+
 // Establish a private channel with the isolated content script. Do not boot a
 // web-accessible frame or open its local DB until both ends have paired.
 export const inline = import.meta.env.MODE === 'extension' && window.parent !== window
@@ -37,15 +47,38 @@ export async function connectInline(onSource: (hint: string) => void) {
       source = event.data.source || ''
       onSource(source)
       port = event.ports[0]
+      window.addEventListener('pagehide', clearExcerpt)
       port.onmessage = ({ data }) => {
         if (data?.type === 'show') {
           visible = true
           if (data.source !== source) {
+            clearExcerpt()
             source = data.source
             onSource(source)
           }
         } else if (data?.type === 'hide') {
           visible = false
+          clearExcerpt()
+        } else if (data?.type === 'clear-excerpt') {
+          clearExcerpt()
+        } else if (data?.type === 'excerpt' && visible && data.source === source) {
+          const params = new URLSearchParams(source)
+          const conversationId = params.get('c')
+          if (
+            !conversationId ||
+            typeof data.text !== 'string' ||
+            !data.text.trim() ||
+            typeof data.title !== 'string'
+          )
+            return
+          useExcerpt.setState({
+            value: {
+              text: data.text,
+              title: data.title,
+              conversationId,
+              projectId: params.get('p') || undefined,
+            },
+          })
         } else if (data?.type === 'result' && pending && data.id === pending.id) {
           pending.finish(data.ok ? undefined : data.error || '请核对 ChatGPT 的草稿。')
         }

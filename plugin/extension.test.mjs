@@ -20,9 +20,9 @@ test('limit inline UI and exposed page to the ChatGPT origin', async () => {
   const manifest = JSON.parse(
     await readFile(new URL('./extension/manifest.json', import.meta.url), 'utf8'),
   )
-  assert.deepEqual(manifest.permissions, ['activeTab'])
+  assert.deepEqual(manifest.permissions, ['activeTab', 'storage', 'contextMenus'])
+  assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'http://127.0.0.1/*'])
   for (const key of [
-    'host_permissions',
     'optional_permissions',
     'optional_host_permissions',
     'externally_connectable',

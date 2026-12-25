@@ -56,7 +56,10 @@ function fixtures(updated) {
   return [
     file('conversations-001.json', [
       { ...chat(unrelated, extraId, [privateText]), project_id: otherId },
-      { ...chat(first, firstId, updated ? [...original, ...more] : original), project_id: projectId },
+      {
+        ...chat(first, firstId, updated ? [...original, ...more] : original),
+        project_id: projectId,
+      },
     ]),
     file('conversations-002.json', [{ ...chat(second, secondId, unchanged), gizmo_id: projectId }]),
     file('projects.json', [
@@ -161,12 +164,15 @@ async function graph() {
 }
 async function importProject(updated) {
   await title('导入项目').click()
+  await page.getByRole('tab', { name: '文件与备份' }).click()
   await sheet.locator('input[type=file]').setInputFiles(fixtures(updated))
   await sheet.locator('.import-plan strong').waitFor()
   const source = sheet.getByLabel('来源项目', { exact: true })
   assert.equal(await source.inputValue(), 'chatgpt/' + projectId)
   assert((await source.locator('option:checked').textContent()).includes(project))
-  assert((await source.locator('option').allTextContents()).some((text) => text.includes('书店月刊')))
+  assert(
+    (await source.locator('option').allTextContents()).some((text) => text.includes('书店月刊')),
+  )
   assert((await sheet.locator('.import-source-note').innerText()).includes('当前页面'))
   assert.equal(await sheet.locator('input[type=checkbox]:checked').count(), 2)
   for (const name of [first, second]) {
@@ -185,7 +191,10 @@ async function importProject(updated) {
     await shot('project')
   } else {
     assert.match(msg, /新增 0 段 · 追加 1 段 · 跳过 1 段/)
-    assert.deepEqual(await sheet.locator('.import-row-status').allTextContents(), ['追加', '已导入'])
+    assert.deepEqual(await sheet.locator('.import-row-status').allTextContents(), [
+      '追加',
+      '已导入',
+    ])
   }
   await button(updated ? '导入 1 段会话' : '导入 2 段会话').click()
   await sheet.waitFor({ state: 'hidden' })
@@ -211,7 +220,10 @@ function verify(data, updated) {
     assert.equal(n.data.topic, name)
     assert.equal(n.data.external.projectId, projectId)
     assert.equal(n.data.external.importedCount, texts.length)
-    assert.equal(data.edges.filter((edge) => edge.source === root.id && edge.target === n.id).length, 1)
+    assert.equal(
+      data.edges.filter((edge) => edge.source === root.id && edge.target === n.id).length,
+      1,
+    )
     assert.deepEqual(
       data.conversations[n.id].messages.map((m) => m.content),
       texts,
@@ -273,7 +285,15 @@ try {
   await sheet.getByRole('checkbox', { name: second, exact: true }).check()
   const reviewed = await preview.inputValue()
   for (const text of [...original, ...more, ...unchanged]) assert(reviewed.includes(text))
-  for (const secret of [privateText, unrelated, projectId, firstId, secondId, project, '对话工作台'])
+  for (const secret of [
+    privateText,
+    unrelated,
+    projectId,
+    firstId,
+    secondId,
+    project,
+    '对话工作台',
+  ])
     assert(!reviewed.includes(secret))
   assert.equal(await button('附到当前对话').count(), 0)
   assert.deepEqual(await page.evaluate(() => window.testCopies), [])

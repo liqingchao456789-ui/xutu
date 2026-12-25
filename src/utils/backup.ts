@@ -17,7 +17,7 @@ const message = z.object({
 const conversation = z.object({ nodeId: id, messages: z.array(message) })
 const externalId = z.string().regex(/^[a-zA-Z0-9_-]{1,256}$/)
 const external = z.object({
-  provider: z.enum(['chatgpt', 'claude']),
+  provider: z.enum(['chatgpt', 'codex', 'claude']),
   projectId: externalId.optional(),
   conversationId: externalId.optional(),
   importedCount: z.number().int().nonnegative().optional(),

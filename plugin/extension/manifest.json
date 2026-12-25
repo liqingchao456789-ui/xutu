@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "叙图 · ChatGPT 会话画布",
-  "version": "1.7.0",
-  "description": "在 ChatGPT 网页内切换画布，从本地导出文件匹配项目，沿连线整理上下文，确认后填入草稿。",
+  "version": "1.8.0",
+  "description": "在 ChatGPT 网页内切换画布，选择已打开的会话或本机 Codex 记录，直接在对话块中提问。",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab"],
+  "permissions": ["activeTab", "storage", "contextMenus"],
+  "host_permissions": ["https://chatgpt.com/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "worker.js", "type": "module" },
   "action": { "default_title": "切换叙图画布" },
   "content_scripts": [{

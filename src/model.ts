@@ -1,5 +1,6 @@
 import { isMemory, isRoot } from './utils/projectGraph'
-import { plugin } from './host'
+import { plugin, widget, extension } from './host'
+import { assistantRequest, assistantLink } from './assistantLink'
 import { create } from 'zustand'
 import { chat, flow, readBoard } from './project'
 import { resolveContext } from './utils/inheritance'
@@ -11,7 +12,7 @@ export interface Config {
   apiKey: string
 }
 const defaults: Config = {
-  provider: 'notes',
+  provider: extension ? 'codex' : 'notes',
   endpoint: 'https://api.openai.com/v1',
   model: '',
   apiKey: '',
@@ -31,18 +32,20 @@ interface RequestState {
   ready: boolean
 }
 export const useModel = create<RequestState>(() => ({
-  config: plugin ? defaults : readConfig(),
+  config: widget ? defaults : readConfig(),
   busy: '',
   codex: false,
   ready: false,
 }))
+if (extension)
+  assistantLink.subscribe(({ online, codex }) => useModel.setState({ ready: online, codex }))
 if (!plugin)
   fetch('/api/status')
     .then((r) => r.json())
     .then((s) => useModel.setState({ codex: !!s.codex, ready: true }))
     .catch(() => {})
 export function setConfig(config: Config) {
-  if (plugin) return
+  if (widget) return
   useModel.setState({ config })
   try {
     localStorage.setItem('xutu.model', JSON.stringify({ ...config, apiKey: '' }))
@@ -65,15 +68,13 @@ export async function submit(id: string, text: string) {
     const controller = new AbortController()
     useModel.setState({ busy: id, controller })
     try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Threadmap': '1' },
-        body: JSON.stringify({ ...config, messages }),
-        signal: controller.signal,
-      })
-      const result = await response.json()
-      if (!response.ok || !result.content) throw Error(result.error || '没有收到模型回复。')
-      if (controller.signal.aborted) return
+      const result = await assistantRequest<{ content: string }>(
+        '/api/chat',
+        { ...config, messages },
+        controller.signal,
+      )
+      if (!result.content) throw Error('没有收到模型回复。')
+      if (controller.signal.aborted) throw Error('已停止。')
       if (chat().conversations[id] !== original) throw Error('会话已切换，未写入结果。')
       chat().addMessage(id, 'user', text)
       chat().addMessage(id, 'assistant', result.content, undefined, label(config))

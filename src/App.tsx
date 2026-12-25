@@ -81,7 +81,11 @@ function Header() {
           <strong>叙图</strong>
         </div>
       ) : (
-        <button className="icon panel-btn" title="显示侧栏" onClick={() => setNav(!!activeForTab, !nav)}>
+        <button
+          className="icon panel-btn"
+          title="显示侧栏"
+          onClick={() => setNav(!!activeForTab, !nav)}
+        >
           <PanelLeft size={16} />
         </button>
       )}
@@ -167,11 +171,13 @@ function Header() {
           </button>
           {menu === 'more' && (
             <div className="dropdown extra">
-              <button disabled={!!busy} onClick={() => dialog('import')}>
+              <button disabled={!!busy} onClick={() => dialog('import', plugin ? '' : 'file')}>
                 <Upload />
                 导入对话或项目
               </button>
-              <button onClick={() => dialog('handoff', activeForTab || see().selected || activeRoot())}>
+              <button
+                onClick={() => dialog('handoff', activeForTab || see().selected || activeRoot())}
+              >
                 <Send />
                 带回 ChatGPT
               </button>
@@ -184,7 +190,7 @@ function Header() {
                 导出项目备份
               </button>
               <hr />
-              {!plugin && (
+              {!widget && (
                 <button disabled={!!busy} onClick={() => dialog('model')}>
                   <Settings2 />
                   模型设置
@@ -221,7 +227,11 @@ function Explorer() {
         filtered.map((n) => ({
           id: n.id,
           topic:
-            projectName(n.id) + ' ' + names(n.id) + ' ' + (n.data.memory?.text || n.data.brief || ''),
+            projectName(n.id) +
+            ' ' +
+            names(n.id) +
+            ' ' +
+            (n.data.memory?.text || n.data.brief || ''),
         })),
         conversations,
       )
@@ -248,7 +258,11 @@ function Explorer() {
     const messages = conversations[n.id]?.messages || []
     const match = messages.find((m) => m.id === messageIds[0])
     const text =
-      n.data.memory?.text || match?.content || n.data.brief || messages.at(-1)?.content || '暂无消息'
+      n.data.memory?.text ||
+      match?.content ||
+      n.data.brief ||
+      messages.at(-1)?.content ||
+      '暂无消息'
     const off =
       match || n.data.memory ? Math.max(0, text.toLowerCase().indexOf(term.toLowerCase()) - 16) : 0
     return (
@@ -399,7 +413,13 @@ export default function App() {
       const node = el.closest<HTMLElement>('[data-tree-node]')?.dataset.treeNode
       if (!project && el.closest('button, input, textarea, a')) return
       e.preventDefault()
-      popup({ x: e.clientX, y: e.clientY, project: project || dbState.getState().id, tree: true, node })
+      popup({
+        x: e.clientX,
+        y: e.clientY,
+        project: project || dbState.getState().id,
+        tree: true,
+        node,
+      })
     }
     function outside(e: PointerEvent) {
       const el = e.target as Element
@@ -418,7 +438,9 @@ export default function App() {
     }
   }, [])
   return (
-    <div className={'app ' + style + (nav ? ' with-nav' : '') + (active && !list ? ' reading' : '')}>
+    <div
+      className={'app ' + style + (nav ? ' with-nav' : '') + (active && !list ? ' reading' : '')}
+    >
       <Nav />
       <div className="desk">
         <Header />

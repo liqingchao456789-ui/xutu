@@ -1,0 +1,145 @@
+.source-panel,
+.source-panel .source-local {
+  gap: 12px;
+}
+.source-tabs {
+  padding: 3px;
+  background: var(--plane);
+  border-radius: 9px;
+}
+.source-tabs button {
+  flex: 1;
+  justify-content: center;
+  border: 1px solid transparent;
+}
+.source-tabs button.on {
+  background: var(--paper, #fff);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: 0 1px 2px #00000008;
+}
+.source-target,
+.source-filter,
+.source-list label,
+.linked-thread,
+.link-hint-row,
+.assistant-pair > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.source-target {
+  font-size: 12px;
+  color: var(--muted);
+}
+.source-target select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.source-filter {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 6px 0 12px;
+  color: var(--muted);
+}
+.source-filter input[type='search'] {
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+}
+.source-list {
+  overflow: auto;
+  max-height: min(38dvh, 335px);
+  min-height: 45px;
+  scrollbar-width: thin;
+}
+.source-list label {
+  padding: 8px 9px;
+  cursor: pointer;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.source-list .source-heading {
+  background: var(--plane);
+  position: sticky;
+  top: 0;
+}
+.source-choice span,
+.source-heading b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-list label:hover {
+  background: var(--hover);
+}
+.source-list label small {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+}
+.source-local .actions {
+  margin: 0;
+  justify-content: space-between;
+}
+.source-local small,
+.assistant-pair p,
+.linked-thread,
+.link-hint-row {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.assistant-pair {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--nav);
+  font-size: 13px;
+}
+.assistant-pair p {
+  margin: 9px 0 14px;
+}
+.assistant-pair > div button,
+.linked-thread button,
+.link-hint-row button {
+  margin-left: auto;
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 5px 7px;
+}
+.assistant-pair .error {
+  display: block;
+  margin-top: 6px;
+}
+.linked-thread {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 16px;
+}
+.link-hint-row {
+  margin-bottom: 7px;
+}
+.composer-bar {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.composer-bar .primary {
+  margin-left: auto;
+}
+
+.source-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.source-pages button {
+  font-size: 12px;
+}

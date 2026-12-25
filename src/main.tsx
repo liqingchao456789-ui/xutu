@@ -1,3 +1,5 @@
+import { restoreAssistant } from './assistantLink'
+import { useModel } from './model'
 import { createRoot } from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import './index.css'
@@ -8,6 +10,7 @@ import { inline, closeInline, releaseHiddenCanvas } from './inline'
 import { see } from './view'
 const root = createRoot(document.getElementById('root')!)
 function start() {
+  if (extension) void restoreAssistant()
   boot().then(() => root.render(<App />))
 }
 async function main() {
@@ -22,6 +25,7 @@ async function main() {
         data === 'request' &&
         dbState.getState().ready &&
         !dbState.getState().saving &&
+        !useModel.getState().busy &&
         !dbState.getState().error &&
         !see().modal &&
         !Object.values(see().drafts).some(Boolean)

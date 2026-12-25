@@ -1,4 +1,6 @@
 // Standalone loopback server for the 叙图 fork. Node.js 22+, no runtime packages.
+import { createBridge } from './bridge.mjs'
+import { listThreads, readThreads } from './codex-library.mjs'
 import { createServer } from 'node:http'
 import { execFile, execFileSync } from 'node:child_process'
 import { readFile, realpath, mkdtemp, rm } from 'node:fs/promises'
@@ -154,8 +156,13 @@ async function chat(request, response, cli) {
   }
 }
 
-export function createThreadmapServer({ dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates } = {}) {
+export function createThreadmapServer({
+  dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates, helper = false,
+  libraryCLI
+} = {}) {
+  const gate = helper ? createBridge() : null
   const cli = detectCLI(candidates)
+  const library = libraryCLI ?? cli ?? candidates[0]
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -165,16 +172,37 @@ export function createThreadmapServer({ dist = join(import.meta.dirname, 'dist')
     try {
       const host = HOST + ':' + req.socket.localPort
       const origin = 'http://' + host
-      if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
+      if (req.headers.host !== host) throw new RequestError(403, '请从本机地址打开。')
+      const route = gate ? await gate(req, res) : 'local'
+      if (route === 'handled') return
+      const authorized = route === 'extension'
+      if (!authorized && req.headers.origin !== undefined && req.headers.origin !== origin)
         throw new RequestError(403, '请从本机地址打开。')
-      }
-      if (req.method === 'POST' && req.url === '/api/chat') {
-        if (req.headers.origin !== origin || req.headers['x-threadmap'] !== '1' ||
+      if (helper && !authorized) throw new RequestError(403, '请从叙图扩展连接本机助手。')
+      if (req.method === 'POST' &&
+          ['/api/chat','/api/bridge/status','/api/codex/list','/api/codex/read'].includes(req.url)) {
+        if ((!authorized && req.headers.origin !== origin) || req.headers['x-threadmap'] !== '1' ||
             !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
           throw new RequestError(403, '请求来源或格式不正确。')
         }
-        await chat(req, res, cli)
-        return
+        if (req.url === '/api/chat') return await chat(req, res, cli)
+        if (req.url === '/api/bridge/status')
+          return json(res,200,{name:'xutu',codex:!!cli})
+        if (!library) throw new RequestError(503,'未找到本机 Codex。')
+        const args = await readJSON(req)
+        const closed = new AbortController()
+        res.once('close', () => closed.abort())
+        const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(60000)])
+        try {
+          const run = req.url.endsWith('/list') ? listThreads : readThreads
+          const result = await run(library,args,signal)
+          return json(res,200,result)
+        } catch (err) {
+          if (signal.aborted) throw new RequestError(504,'读取会话超时或已取消。')
+          if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 600)
+            throw new RequestError(err.status, err.message)
+          throw new RequestError(502,'无法读取本机 Codex 会话，请确认已安装兼容的 CLI。')
+        }
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new RequestError(405, '不支持此请求方式。')
       if (req.url === '/api/status') return json(res, 200, { name: 'threadmap', codex: Boolean(cli) })
@@ -200,11 +228,12 @@ export function createThreadmapServer({ dist = join(import.meta.dirname, 'dist')
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT || 43127)
-  const server = createThreadmapServer()
+  const helper = process.argv.includes('--helper')
+  const port = helper ? 43130 : Number(process.env.PORT || 43127)
+  const server = createThreadmapServer({ helper })
   server.on('error', (error) => {
     console.error(error.code === 'EADDRINUSE' ? '本地端口已被占用。' : '无法启动本地服务。')
     process.exitCode = 1
   })
-  server.listen(port, HOST, () => console.log('叙图  http://' + HOST + ':' + server.address().port))
+  server.listen(port, HOST, () => console.log(helper ? '叙图助手已启动。请保留此窗口，回到扩展点击「连接本机」。按 Control+C 停止。' : '叙图  http://' + HOST + ':' + server.address().port))
 }

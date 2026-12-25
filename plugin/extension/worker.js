@@ -25,9 +25,56 @@ async function openCanvas(tab) {
 }
 chrome.action.onClicked.addListener(openCanvas)
 
+// This native menu is the only source of selection text. Never ask a page
+// script for the selection or keep it in storage, URLs, logs or a retry queue.
+const selectionMenu = 'xutu-add-selection'
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: selectionMenu,
+    title: '将选中文字加入叙图',
+    contexts: ['selection'],
+    documentUrlPatterns: ['https://chatgpt.com/c/*', 'https://chatgpt.com/g/*/c/*'],
+  })
+})
+async function addSelection(info, tab) {
+  if (
+    info.menuItemId !== selectionMenu ||
+    (info.frameId !== undefined && info.frameId !== 0) ||
+    info.frameUrl ||
+    !Number.isSafeInteger(tab?.id) ||
+    tab.id <= 0 ||
+    tab.active === false ||
+    tab.pendingUrl ||
+    !info.pageUrl ||
+    info.pageUrl !== tab.url ||
+    typeof info.selectionText !== 'string' ||
+    !info.selectionText.trim()
+  )
+    return
+  try {
+    const url = new URL(info.pageUrl)
+    if (url.username || url.password) return
+    const source = projectHint(url.href)
+    if (!new URLSearchParams(source).has('c')) return
+    await chrome.tabs.sendMessage(
+      tab.id,
+      {
+        type: 'xutu-excerpt',
+        source,
+        text: info.selectionText,
+        title: tab.title?.trim() || 'ChatGPT 会话',
+      },
+      { frameId: 0 },
+    )
+  } catch {
+    // If a tab goes away, never redirect the selection to another tab.
+  }
+}
+chrome.contextMenus.onClicked.addListener(addSelection)
+
 // Only Chrome can attest that this request came from an extension subframe.
 // The isolated script sends the challenge back to its own closed-shadow iframe,
-// never to the host window. The worker handles no conversation text.
+// never to the host window. No excerpt is sent with the handshake.
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (
     message?.type !== 'xutu-join' ||

@@ -4,7 +4,7 @@ export interface ChatNodeData {
   topic: string;
   /** Optional identity from a user-supplied export. Never sent as context. */
   external?: {
-    provider: 'chatgpt' | 'claude';
+    provider: 'chatgpt' | 'codex' | 'claude';
     projectId?: string;
     conversationId?: string;
     importedCount?: number;

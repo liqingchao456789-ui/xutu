@@ -18,12 +18,17 @@ threadmap_running() {
 }
 
 if threadmap_running; then
+  if ! /usr/bin/curl -q -fsS --noproxy '*' --max-time 2 \
+    -H "Origin: $url" -H 'X-Threadmap: 1' -H 'Content-Type: application/json' \
+    -d '{}' "$url/api/bridge/status" 2>/dev/null | /usr/bin/grep -q '"name":"xutu"'; then
+    threadmap_error '旧版叙图仍在运行。请先在旧终端按 Control+C 停止服务，再重新打开新版叙图。'
+  fi
   printf '叙图已启动。请回到现有标签页，或在同一浏览器中访问 %s\n' "$url"
   exit 0
 fi
 
-[[ -r server.mjs && -r dist/index.html ]] ||
-  threadmap_error '缺少服务文件或网页。请将“打开叙图.command”、server.mjs 和 dist 放在同一个文件夹中。'
+[[ -r server.mjs && -r bridge.mjs && -r codex-library.mjs && -r dist/index.html ]] ||
+  threadmap_error '缺少服务文件或网页。请完整解压叙图本地版后再运行。'
 
 node_bin=''
 for candidate in /usr/local/bin/node /opt/homebrew/bin/node "$(command -v node || true)"; do

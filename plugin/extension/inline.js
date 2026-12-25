@@ -109,7 +109,27 @@ window.addEventListener('resize', requestPlacement)
 document.addEventListener('transitionend', requestPlacement, true)
 place()
 
+// A newly created iframe needs time to pair. A warm one consumes the message
+// immediately. Never persist pending text or include it in window.postMessage.
+let queuedExcerpt
+function deliverExcerpt() {
+  if (!port || !queuedExcerpt) return
+  const { source, text, title } = queuedExcerpt
+  queuedExcerpt = undefined
+  if (surface.open && !document.hidden && location.pathname === target && source === hint())
+    port.postMessage({ type: 'excerpt', source, text, title })
+}
+function discardExcerpt() {
+  queuedExcerpt = undefined
+  port?.postMessage({ type: 'clear-excerpt' })
+}
+window.navigation?.addEventListener('currententrychange', () => {
+  if (location.pathname !== target) discardExcerpt()
+})
+window.addEventListener('pagehide', discardExcerpt)
+
 function dispose() {
+  queuedExcerpt = undefined
   clearTimeout(timer)
   port?.close()
   port = undefined
@@ -117,6 +137,7 @@ function dispose() {
   frame = undefined
 }
 function hide() {
+  queuedExcerpt = undefined
   surface.close()
   port?.postMessage({ type: 'hide' })
   if (!port) dispose()
@@ -195,6 +216,25 @@ async function receive(channel, message) {
 // MessagePort directly to our extension frame. The host gets no window messages.
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || sender.tab) return
+  if (message?.type === 'xutu-excerpt') {
+    if (
+      window !== window.top ||
+      document.hidden ||
+      inserting ||
+      surface.open ||
+      typeof message.text !== 'string' ||
+      !message.text.trim() ||
+      typeof message.title !== 'string' ||
+      message.source !== hint() ||
+      !new URLSearchParams(message.source).has('c')
+    )
+      return
+    open()
+    queuedExcerpt = message
+    deliverExcerpt()
+    respond(true)
+    return
+  }
   if (message?.type === 'xutu-toggle') {
     toggle()
     respond(true)
@@ -209,8 +249,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       port?.close()
       port = port1
       notice.hidden = true
-      if (surface.open) frame.focus()
-      else port.postMessage({ type: 'hide' })
+      if (surface.open) {
+        frame.focus()
+        deliverExcerpt()
+      } else port.postMessage({ type: 'hide' })
       return
     }
     void receive(port1, data)

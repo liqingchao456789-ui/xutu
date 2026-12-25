@@ -12,7 +12,9 @@ const root = await mkdtemp(join(tmpdir(), 'xutu-browser-'))
 let context
 try {
   const ext = join(root, 'extension')
-  await cp(fileURLToPath(new URL('../../dist-extension', import.meta.url)), ext, { recursive: true })
+  await cp(fileURLToPath(new URL('../../dist-extension', import.meta.url)), ext, {
+    recursive: true,
+  })
   await appendFile(join(ext, 'worker.js'), '\nglobalThis.testOpen = openCanvas;\n')
   context = await chromium.launchPersistentContext(join(root, 'profile'), {
     executablePath: process.env.CHROMIUM || chromium.executablePath(),
@@ -49,6 +51,7 @@ try {
   assert.equal(new URLSearchParams(new URL(canvas.url()).hash.slice(1)).get('c'), 'bbbb')
   assert.equal(context.pages().length, 2)
   await canvas.getByTitle('导入项目', { exact: true }).click()
+  await canvas.getByRole('tab', { name: '文件与备份' }).click()
   await canvas
     .locator('dialog')
     .getByText('可按当前 ChatGPT 会话匹配所属项目。')

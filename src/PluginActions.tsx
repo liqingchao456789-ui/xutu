@@ -88,7 +88,10 @@ export function PluginActions() {
       )}
       <button title="导入项目" onClick={() => dialog('import')}>
         <FileUp size={15} />
-        <span>导入项目{inline && matchedCount ? ' · ' + matchedCount : ''}</span>
+        <span>
+          {widget ? '导入项目' : '添加会话'}
+          {inline && matchedCount ? ' · ' + matchedCount : ''}
+        </span>
       </button>
       <button className="prepare" title="带回 ChatGPT" onClick={prepare}>
         <Send size={15} />

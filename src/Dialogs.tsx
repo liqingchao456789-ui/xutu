@@ -1,3 +1,6 @@
+import { useExcerpt } from './inline'
+import { AssistantPanel } from './AssistantPanel'
+import { assistantLink } from './assistantLink'
 import { useState, useRef, useEffect } from 'react'
 import { Rewire, WireActions, WirePicker, Switch } from './Inspect'
 import { X, Trash2, ArrowRight, GitBranch, ArrowDownToLine } from 'lucide-react'
@@ -9,7 +12,7 @@ import { useChatStore } from './stores/chatStore'
 import { setMapFold } from './folds'
 import { isMemory, isRoot } from './utils/projectGraph'
 import { MemoryEditor } from './Memory'
-import { widget, plugin } from './host'
+import { widget, extension } from './host'
 import { Handoff } from './Handoff'
 import { dbState, addProject, deleteProject, switchProject } from './storage'
 import { setConfig, useModel, type Config } from './model'
@@ -31,7 +34,7 @@ import {
   show,
   closePanel,
 } from './view'
-import { ImportPanel } from './ImportPanel'
+import { Sources } from './Sources'
 import { SplitDialog } from './Split'
 
 const close = () => dialog('')
@@ -89,7 +92,9 @@ function Edit({ id }: { id: string }) {
         />
       </label>
       {root && (
-        <div className="muted">新会话默认从项目起点出发。点击卡片右侧的 + 可以从该卡片创建分支。</div>
+        <div className="muted">
+          新会话默认从项目起点出发。点击卡片右侧的 + 可以从该卡片创建分支。
+        </div>
       )}
       <div className="actions">
         {id && (
@@ -213,7 +218,9 @@ function EdgeForm({ id }: { id: string }) {
       </div>
       <div className="modes">
         {(Object.keys(modes) as (keyof typeof modes)[])
-          .filter((k) => !(memory || isRoot(nodeById(source))) || !['selected', 'summary'].includes(k))
+          .filter(
+            (k) => !(memory || isRoot(nodeById(source))) || !['selected', 'summary'].includes(k),
+          )
           .map((k) => (
             <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>
               {modes[k]}
@@ -264,7 +271,10 @@ function EdgeForm({ id }: { id: string }) {
         <>
           <pre className="preview">{snapshot}</pre>
           {snapshot && (
-            <button className="soft" onClick={() => setSnapshot(snapshotSource(readBoard(), source))}>
+            <button
+              className="soft"
+              onClick={() => setSnapshot(snapshotSource(readBoard(), source))}
+            >
               刷新为当前内容
             </button>
           )}
@@ -326,6 +336,7 @@ function Preview({ id }: { id: string }) {
 }
 function Settings() {
   const { config, codex } = useModel()
+  const linked = assistantLink((s) => s.online)
   const [p, set] = useState<Config>(config)
   const patch = (c: Partial<Config>) => set({ ...p, ...c })
   const api = p.provider === 'compatible'
@@ -386,13 +397,14 @@ function Settings() {
           </button>
         ))}
       </div>
+      <AssistantPanel settings />
       {notes && (
         <div className="muted">
           只在浏览器里记录文字，不请求模型。可以先导入对话、整理分支、预览上下文，随后随时切换到 AI
           对话。
         </div>
       )}
-      {cli && (
+      {cli && (!extension || linked) && (
         <div className={codex ? 'muted' : 'error'}>
           {codex
             ? '已检测到兼容的本机 Codex CLI。沿用 CLI 的登录状态，发送时会将问题和上下文交给 Codex，并消耗账号额度。不会读取 ChatGPT 网页历史。'
@@ -444,7 +456,10 @@ function Settings() {
         <button type="button" onClick={close}>
           取消
         </button>
-        <button disabled={(cli && !codex) || (api && !p.model.trim())} className="primary">
+        <button
+          disabled={(cli && !codex) || (api && !p.model.trim()) || (!notes && !linked)}
+          className="primary"
+        >
           保存设置
         </button>
       </div>
@@ -456,6 +471,8 @@ function Help() {
     <div className="stack help">
       <b>从项目开始</b>
       <div>
+        {extension &&
+          '点「添加已有会话」可直接选择已打开的 ChatGPT 标签页。需要正文时，请在原网页选中文字，右键选择「将选中文字加入叙图」。连接本机后，也可以按项目选择 Codex 会话，双击卡片直接提问。'}
         选择「导入对话或项目」，可同时读入多个解压后的 ChatGPT
         会话文件。有可靠的项目归属时可按组导入。再次导入到同一项目时，只追加可核对的新消息，保留现有布局和连线。右键「带回
         ChatGPT」可预览或复制选中的参考内容，不会自动改变账号里的原会话。
@@ -490,8 +507,8 @@ function Help() {
       </div>
       <b>分支与汇合</b>
       <div>
-        点击卡片右侧的 ＋ 新建分支。从 A 右边的 ＋ 拖到 B，或从 B 左边的圆点拖到 A，都能让 B 继承 A。按住
-        Shift 逐个点击卡片后，可合并到新会话。
+        点击卡片右侧的 ＋ 新建分支。从 A 右边的 ＋ 拖到 B，或从 B 左边的圆点拖到 A，都能让 B 继承
+        A。按住 Shift 逐个点击卡片后，可合并到新会话。
       </div>
       <b>拖到连线上插入</b>
       <div>
@@ -512,10 +529,10 @@ function Help() {
       <div>
         {widget ? '这是临时画布，退出前请导出备份。' : '项目保存在当前浏览器的本地数据库。'}
         「导出整个画布」包含所有项目及跨项目连线。「导出项目备份」仅保留当前项目和内部连线。请在换浏览器、清除网站数据前导出备份。
-        {!plugin && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
+        {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.6 · 基于{' '}
+        叙图 1.8 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}
@@ -526,6 +543,10 @@ function Help() {
 }
 export function Dialogs() {
   const { modal, item } = view()
+  const excerpt = useExcerpt((s) => s.value)
+  useEffect(() => {
+    if (excerpt) dialog('import', 'excerpt')
+  }, [excerpt])
   const ref = useRef<HTMLDialogElement>(null)
   const busy = useModel((s) => s.busy)
   const storageFault = dbState((s) => s.error)
@@ -547,7 +568,7 @@ export function Dialogs() {
     model: '模型设置',
     edge: '上下文继承',
     sources: '接到前面',
-    import: '导入对话或项目',
+    import: widget ? '导入对话或项目' : '添加已有会话',
     preview: '上下文预览',
     delete: isMemory(nodeById(item)) ? '删除记忆' : '删除会话',
     delProject: '删除项目',
@@ -592,14 +613,7 @@ export function Dialogs() {
             从这里新建会话
           </button>
         )}
-        {modal === 'import' && (
-          <ImportPanel
-            done={() => {
-              resetView()
-              say(widget ? '已导入临时画布，关闭前请导出备份' : '已导入，内容保存在当前浏览器')
-            }}
-          />
-        )}
+        {modal === 'import' && <Sources file={item === 'file'} />}
         {modal === 'split' && <SplitDialog initialMessage={item} />}
         {modal === 'bridges' && <Bridges />}
         {modal === 'edge' && <EdgeForm id={item} />}

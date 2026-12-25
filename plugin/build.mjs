@@ -34,4 +34,6 @@ for (const name of await readdir(resolve(dir, 'extension')))
       '(() => {\n' + parser.replace('export function', 'function') + '\n' + ui + '\n})()\n',
     )
   } else await copyFile(resolve(dir, 'extension', name), resolve(dir, '../dist-extension', name))
-console.log('Offline MCP UI and Manifest V3 extension built.')
+for (const name of ['启动叙图助手.command', 'server.mjs', 'bridge.mjs', 'codex-library.mjs'])
+  await copyFile(resolve(dir, '..', name), resolve(dir, '../dist-extension', name))
+console.log('Offline MCP UI and Manifest V3 extension with local helper built.')

@@ -160,6 +160,7 @@ try {
 
   console.log('→ Match and import only the current project from the bundled export')
   await title('导入项目').click()
+  await frame.getByRole('tab', { name: '文件与备份' }).click()
   const sheet = dialog()
   await sheet.locator('input[type=file]').first().setInputFiles(example)
   const source = sheet.getByLabel('来源项目', { exact: true })
@@ -245,6 +246,7 @@ try {
   await page.reload()
   await open()
   await title('导入项目').click()
+  await frame.getByRole('tab', { name: '文件与备份' }).click()
   const saved = dialog()
   const matched = saved.getByLabel('来源项目', { exact: true })
   assert.equal(await matched.inputValue(), 'chatgpt/' + project)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { create } from 'zustand'
-import { plugin, widget } from './host'
+import { widget } from './host'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
 import {
@@ -277,14 +277,17 @@ export function Nav() {
         <button disabled={!!busy} title="导入对话" onClick={() => dialog('import')}>
           <FileUp />
         </button>
-        <button title="多选合并" onClick={() => show({ choosing: !choosing, multi: [], active: '' })}>
+        <button
+          title="多选合并"
+          onClick={() => show({ choosing: !choosing, multi: [], active: '' })}
+        >
           <GitMerge />
         </button>
         <div className="space" />
         <button title="使用帮助" onClick={() => dialog('help')}>
           <CircleHelp />
         </button>
-        {!plugin && (
+        {!widget && (
           <button title="模型设置" disabled={!!busy} onClick={() => dialog('model')}>
             <Settings2 />
           </button>
@@ -324,7 +327,7 @@ export function Nav() {
         </button>
         <button disabled={!!busy} onClick={() => dialog('import')}>
           <FileUp size={16} />
-          导入对话
+          {widget ? '导入对话' : '添加已有会话'}
         </button>
       </div>
       <ProjectTree />
@@ -334,10 +337,8 @@ export function Nav() {
           <CircleHelp size={15} />
           使用帮助
         </button>
-        {plugin ? (
-          <small className="host-local">
-            {widget ? '临时画布 · 关闭前请导出' : '仅保存在本浏览器的扩展中'}
-          </small>
+        {widget ? (
+          <small className="host-local">临时画布 · 关闭前请导出</small>
         ) : (
           <button onClick={() => dialog('model')} disabled={!!busy}>
             <Settings2 size={15} />
@@ -352,7 +353,9 @@ export function ContextPanel({ id }: { id: string }) {
   const { nodes, edges } = useFlowStore()
   const node = nodes.find((n) => n.id === id)!
   const { sources, edgeIds } = resolveContext({ nodes, edges, conversations: {} }, id)
-  const parents = edges.filter((e) => e.target === id && edgeIds.includes(e.id)).map((e) => e.source)
+  const parents = edges
+    .filter((e) => e.target === id && edgeIds.includes(e.id))
+    .map((e) => e.source)
   const indirect = sources.map((s) => s.id).filter((s) => !parents.includes(s))
   // A compact two-level layout can only show a common parent if each branch has it.
   const shared =
