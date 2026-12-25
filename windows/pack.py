@@ -34,7 +34,8 @@ def copy(dst, name, source):
 def pack(destination, node_zip):
     artifacts = WIN / 'bin/Release/net48'
     for file in ['Xutu.exe', 'Xutu.exe.config', 'Microsoft.Web.WebView2.Core.dll',
-                 'Microsoft.Web.WebView2.WinForms.dll', 'runtimes/win-x64/native/WebView2Loader.dll']:
+                 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll',
+                 'runtimes/win-x64/native/WebView2Loader.dll']:
         copy(destination, file, artifacts / file)
     copy(destination, 'LICENSE.txt', ROOT / 'LICENSE')
     copy(destination, 'Readme.txt', WIN / 'Readme.txt')
