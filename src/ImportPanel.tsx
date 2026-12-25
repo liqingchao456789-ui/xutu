@@ -1,4 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { inline } from './inline'
+import { archive, refreshArchive } from './archive'
+import { matchProjectArchive } from './utils/projectArchive'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileJson, Upload } from 'lucide-react'
 import { setMapFold } from './folds'
 import { isRoot, isMemory } from './utils/projectGraph'
@@ -49,6 +52,10 @@ export function ImportPanel({ done }: { done: () => void }) {
   const [group, setGroup] = useState('')
   const [matched, setMatched] = useState(false)
   const host = currentProject()
+  const { saved, match, busy: archiveBusy, error: archiveError } = archive()
+  const [fromArchive, setFromArchive] = useState(false)
+  const [reason, setReason] = useState('')
+  const interacted = useRef(false)
   const { id: currentId, projects } = dbState()
   const current = projects.find((p) => p.id === currentId)
   const create = target === 'new'
@@ -97,8 +104,22 @@ export function ImportPanel({ done }: { done: () => void }) {
     setProject(selectedGroup?.title || '')
     setLayout(false)
   }
+  function loadSaved() {
+    if (!saved) return
+    setFromArchive(true)
+    setFile('本地会话副本')
+    setReason(match?.reason || '')
+    setChats(saved.rows)
+    selectSource(saved.rows, match?.group?.key || '', match?.indexes || [], match?.matched)
+  }
+  useEffect(() => {
+    if (inline && saved && match && !interacted.current && !paste && !file) loadSaved()
+  }, [saved, match])
   async function readFiles(files: File[]) {
     if (loading || !files.length) return
+    interacted.current = true
+    setFromArchive(false)
+    setReason('')
     setLoading(true)
     setError('')
     setChats([])
@@ -128,7 +149,17 @@ export function ImportPanel({ done }: { done: () => void }) {
           }
           return
         }
-        inputs.push(Array.isArray(data) && /^projects\.json$/i.test(f.name) ? { projects: data } : data)
+        inputs.push(
+          Array.isArray(data) && /^projects\.json$/i.test(f.name) ? { projects: data } : data,
+        )
+      }
+      if (inline) {
+        const result = matchProjectArchive(inputs, host)
+        const init = host ? result : initialSelection(result.rows)
+        setReason(host ? result.reason : '')
+        setChats(result.rows)
+        selectSource(result.rows, init.group?.key || '', init.indexes, init.matched)
+        return
       }
       const rows = parseChatExports(inputs, host)
       const initial = initialSelection(rows, host)
@@ -153,7 +184,8 @@ export function ImportPanel({ done }: { done: () => void }) {
   const count = paste ? Number(!!body.trim()) : changed
   const enabled =
     !loading &&
-    (!!whole || ((restore || (!!target && count > 0)) && (!(restore || create) || !!project.trim())))
+    (!!whole ||
+      ((restore || (!!target && count > 0)) && (!(restore || create) || !!project.trim())))
 
   function submit() {
     if (!enabled) return
@@ -253,6 +285,68 @@ export function ImportPanel({ done }: { done: () => void }) {
             </span>
             {file && !loading && <span className="muted">重选</span>}
           </button>
+          {inline &&
+            !loading &&
+            !whole &&
+            !restore &&
+            (saved || chats.length > 0 || archiveError) && (
+              <div className="archive-options">
+                {saved && (
+                  <div>
+                    <span>
+                      本地副本 · {saved.rows.length} 段 ·{' '}
+                      {new Date(saved.updated).toLocaleDateString()}
+                    </span>
+                    {!fromArchive && !file && (
+                      <button type="button" onClick={loadSaved}>
+                        使用副本
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={archiveBusy}
+                      onClick={async () => {
+                        await refreshArchive(null)
+                        if (archive.getState().error) return
+                        if (fromArchive) {
+                          setChats([])
+                          setSelected(new Set())
+                          setFile('')
+                          setReason('')
+                          setFromArchive(false)
+                        }
+                      }}
+                    >
+                      清除副本
+                    </button>
+                  </div>
+                )}
+                {chats.length > 0 && saved?.rows !== chats && !fromArchive && (
+                  <>
+                    <p>
+                      可选 · 将文件中全部 {chats.length}{' '}
+                      段对话的文字（含未勾选项）保存在本机扩展，之后打开画布时自动匹配当前项目。共用浏览器时请勿保存。
+                    </p>
+                    <button
+                      type="button"
+                      disabled={archiveBusy}
+                      onClick={async () => {
+                        await refreshArchive(chats)
+                        if (archive.getState().saved?.rows === chats) setFromArchive(true)
+                      }}
+                    >
+                      {saved ? '替换本地会话副本' : '保存副本并自动匹配'}
+                    </button>
+                  </>
+                )}
+                {fromArchive && (
+                  <p>
+                    来自上次保存的导出文件。清除副本会保留已导入画布的对话。需要更新时请重选新文件。
+                  </p>
+                )}
+                {archiveError && <span role="alert">{archiveError}</span>}
+              </div>
+            )}
           {!ready && !loading && (
             <div className="muted">
               {host?.projectId ? (
@@ -288,6 +382,7 @@ export function ImportPanel({ done }: { done: () => void }) {
                     onChange={(e) => {
                       const key = e.target.value
                       const g = groups.find((g) => g.key === key)
+                      setReason('')
                       selectSource(chats, key, g?.indexes ?? [])
                     }}
                   >
@@ -304,6 +399,7 @@ export function ImportPanel({ done }: { done: () => void }) {
                   </select>
                 </label>
               )}
+              {reason && <small>{reason}</small>}
               <div className="muted import-source-note">
                 {source?.candidate
                   ? '仅有 gizmo_id，也可能是自定义 GPT。请核对勾选的会话。'
@@ -342,7 +438,8 @@ export function ImportPanel({ done }: { done: () => void }) {
                       disabled={!matches.length}
                       onClick={() =>
                         setSelected(
-                          (s) => new Set([...s, ...matches.filter((i) => !chats[i].sourceConflict)]),
+                          (s) =>
+                            new Set([...s, ...matches.filter((i) => !chats[i].sourceConflict)]),
                         )
                       }
                     >

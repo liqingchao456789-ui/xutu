@@ -1,10 +1,10 @@
 import type { ChatNode } from '../types/flow'
 import type { WorkspaceData } from '../types/workspace'
-import { resolveContext, snapshotSource } from './inheritance'
+import { resolveContext, snapshotSource, upstreamText } from './inheritance'
 import { isRoot, owner } from './projectGraph'
 
 export type HandoffScope =
-  | { mode: 'context' | 'local'; id: string }
+  | { mode: 'context' | 'local' | 'upstream'; id: string }
   | { mode: 'project'; projectId: string; ids: ReadonlySet<string> }
 
 function localText(data: WorkspaceData, node: ChatNode) {
@@ -39,7 +39,10 @@ export function handoffText(data: WorkspaceData, scope: HandoffScope) {
     const node = data.nodes.find((n) => n.id === scope.id)
     if (!node || isRoot(node)) return ''
     const local = localText(data, node)
-    if (scope.mode === 'local' || node.data.memory) {
+    if (scope.mode === 'upstream') {
+      const inherited = upstreamText(data, node.id)
+      parts = inherited ? [inherited] : []
+    } else if (scope.mode === 'local' || node.data.memory) {
       parts = local ? [local] : []
     } else {
       // snapshotSource already handles partial grants, paused links, shared

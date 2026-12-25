@@ -54,12 +54,12 @@ if __name__ == "__main__":
         raise ValueError("Version mismatch. Rebuild both distributions before packaging.")
     common = identity(
         "LICENSE", "README.md", "docs/画布使用说明.md", "docs/canvas.png",
-        "docs/project-import.png", "docs/handoff.png", "examples/跨项目示例.json",
+        "docs/launcher.png", "docs/project-import.png", "docs/handoff.png", "examples/跨项目示例.json",
         "examples/记忆与聚焦示例.json", "examples/ChatGPT-项目导入示例.json",
     )
     pack("chrome", {
         **common, **assets("dist-extension"),
-        **{f: "dist-extension/" + f for f in ("manifest.json", "source.js", "worker.js")},
+        **{f: "dist-extension/" + f for f in ("manifest.json", "source.js", "worker.js", "inline.js", "composer.js")},
     })
     pack("chatgpt-mcp", {
         **common,

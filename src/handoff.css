@@ -78,3 +78,13 @@
   font-size: 12px;
   padding: 8px 10px;
 }
+.handoff-question {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.handoff .handoff-destination {
+  color: var(--ink);
+  line-height: 1.6;
+}

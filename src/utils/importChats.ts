@@ -10,6 +10,8 @@ export interface ImportedChat {
   projectTitle?: string;
   /** An unverified gizmo_id could also identify a custom GPT. */
   candidateId?: string;
+  /** Multiple project references disagree. Never use these to infer a project automatically. */
+  membershipConflict?: boolean;
   sourceConflict?: boolean;
   messages: ChatMessage[];
   /** Ignored blocks or attachments (not system messages or alternate branches). */
@@ -143,27 +145,19 @@ function identifier(...values: unknown[]) {
   return values.map(string).find((v) => /^[a-zA-Z0-9_-]{1,256}$/.test(v));
 }
 
-type ProjectInfo = { id: string; name: string };
+type ProjectInfo = { id: string; name: string; conflicting: boolean };
 function projectInfo(row: Row, standalone = false): ProjectInfo | undefined {
   const project = isRow(row.project) ? row.project : {};
-  const id = identifier(
-    row.project_id,
-    row.project_uuid,
-    project.id,
-    project.uuid,
-    project.project_id,
-    project.project_uuid,
-    standalone && row.id,
-    standalone && row.uuid,
-    standalone && row.gizmo_id,
-  );
+  const direct = identifier(row.project_id, row.project_uuid);
+  const nested = identifier(project.id, project.uuid, project.project_id, project.project_uuid);
+  const id = direct ?? nested ?? (standalone && identifier(row.id, row.uuid, row.gizmo_id));
   if (!id) return;
   const name =
     string(row.project_name) ||
     string(project.name) ||
     string(project.title) ||
     (standalone ? string(row.name) || string(row.title) : '');
-  return { id, name };
+  return { id, name, conflicting: !!(direct && nested && direct !== nested) };
 }
 
 export function samePrefix(first: ChatMessage[], second: ChatMessage[]) {
@@ -173,7 +167,7 @@ export function samePrefix(first: ChatMessage[], second: ChatMessage[]) {
   );
 }
 
-type ConversationRow = { row: Row; project?: ProjectInfo; legacy: boolean };
+type ConversationRow = { row: Row; project?: ProjectInfo; parentId?: string; legacy: boolean };
 
 /** Read one or more local JSON files. A project's explicit metadata can be in a different file. */
 export function parseChatExports(inputs: unknown[], host?: External): ImportedChat[] {
@@ -205,7 +199,8 @@ export function parseChatExports(inputs: unknown[], host?: External): ImportedCh
       for (const ref of refs) {
         const key = isRow(ref) ? identifier(ref.conversation_id, ref.uuid, ref.id) : identifier(ref);
         if (!key) continue;
-        membership.set(key, membership.has(key) && membership.get(key) !== parent.id ? null : parent.id);
+        const conflict = parent.conflicting || (membership.has(key) && membership.get(key) !== parent.id);
+        membership.set(key, conflict ? null : parent.id);
       }
     }
     const entries = nested ?? (Array.isArray(value) ? value : [wrapper]);
@@ -227,14 +222,14 @@ export function parseChatExports(inputs: unknown[], host?: External): ImportedCh
         !!row.chat_messages || string(row.provider || wrapper.provider).toLowerCase() === 'claude';
       const project = legacy ? undefined : (projectInfo(row) ?? parent);
       remember(project);
-      records.push({ row, project, legacy });
+      records.push({ row, project, parentId: parent?.id, legacy });
     }
   }
   for (const input of inputs) collect(input);
   const result: ImportedChat[] = [];
   const seen = new Map<string, ImportedChat>();
   const legacyIds = new Set<string>();
-  for (const { row, project, legacy } of records) {
+  for (const { row, project, parentId, legacy } of records) {
     const chat = parseChat(row);
     if (!chat) continue;
     const id = identifier(row.conversation_id, row.uuid, row.id);
@@ -248,6 +243,15 @@ export function parseChatExports(inputs: unknown[], host?: External): ImportedCh
       candidate &&
       (catalog.has(candidate) || (host?.provider === 'chatgpt' && host.projectId === candidate));
     const linked = id ? membership.get(id) : undefined;
+    // Keep manual import's existing precedence, but expose disagreement to
+    // the stricter page-to-archive matcher before a fallback conceals it.
+    if (
+      project?.conflicting ||
+      linked === null ||
+      (linked && project && linked !== project.id) ||
+      (parentId && project && parentId !== project.id)
+    )
+      chat.membershipConflict = true;
     const projectId = project?.id ?? linked ?? (verified ? candidate : undefined);
     if (projectId || id) {
       chat.external = {
@@ -261,6 +265,7 @@ export function parseChatExports(inputs: unknown[], host?: External): ImportedCh
     if (id) {
       const old = seen.get(id);
       if (old) {
+        if (chat.membershipConflict) old.membershipConflict = true;
         // A split export may contain the same thread twice. Never concatenate
         // sibling versions or silently move a thread between source projects.
         const left = old.external?.projectId ?? old.candidateId;

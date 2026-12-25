@@ -1,3 +1,4 @@
+import { inline, fillInlineDraft } from './inline'
 import { useMemo, useRef, useState } from 'react'
 import { Bookmark, Copy, Download, MessageSquareText, Paperclip } from 'lucide-react'
 import { attachContext, useHost, saveHostFile, widget, originalChat, returnToChat } from './host'
@@ -5,22 +6,30 @@ import { readBoard } from './project'
 import { dbState } from './storage'
 import { handoffText, type HandoffScope } from './utils/handoff'
 import { isRoot, owner, projectRoot } from './utils/projectGraph'
-import { names } from './view'
+import { dialog, names, see } from './view'
 import './handoff.css'
 
 type Mode = HandoffScope['mode']
 
 export function Handoff({ id }: { id: string }) {
-  const { canAttach, tab } = useHost()
+  const { canAttach, tab, source } = useHost()
   // Keep the user's reviewed text stable if a background reply finishes.
   const [board] = useState(readBoard)
   const node = board.nodes.find((n) => n.id === id)
   const current = node && !isRoot(node) ? node : undefined
   const pid = node ? owner(node) : dbState.getState().id
   const root = projectRoot(board.nodes, pid)
-  const [mode, setMode] = useState<Mode>(
-    current ? (current.data.memory ? 'local' : 'context') : 'project',
-  )
+  const atOriginal =
+    inline &&
+    current?.data.external?.provider === 'chatgpt' &&
+    !!source?.conversationId &&
+    source.conversationId === current?.data.external?.conversationId
+  const [mode, setMode] = useState<Mode>(() => {
+    if (!current) return 'project'
+    if (current.data.memory) return 'local'
+    if (atOriginal && handoffText(board, { mode: 'upstream', id })) return 'upstream'
+    return 'context'
+  })
   const [ids, setIds] = useState(new Set<string>())
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(false)
@@ -33,11 +42,29 @@ export function Handoff({ id }: { id: string }) {
   const matches = candidates.filter((n) =>
     n.data.topic.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   )
-  const text = useMemo(
+  const [question] = useState(() => (inline && see().active === id ? see().drafts[id]?.trim() : ''))
+  const [includeQuestion, setIncludeQuestion] = useState(!!question)
+  const context = useMemo(
     () => handoffText(board, mode === 'project' ? { mode, projectId: pid, ids } : { mode, id }),
     [board, mode, pid, ids, id],
   )
+  const text =
+    includeQuestion && question && mode !== 'project'
+      ? [context, question].filter(Boolean).join('\n\n')
+      : context
   const disabled = pending || !text
+  async function fill() {
+    setPending(true)
+    setStatus('正在填入草稿…')
+    try {
+      await fillInlineDraft(text)
+      dialog('')
+    } catch (e) {
+      fallback(e instanceof Error ? e.message : '请手动复制预览文字。')
+    } finally {
+      setPending(false)
+    }
+  }
 
   function fallback(note: string) {
     preview.current?.focus()
@@ -95,7 +122,8 @@ export function Handoff({ id }: { id: string }) {
     <div className="stack handoff">
       {current && (
         <div className="modes" role="group" aria-label="交接范围">
-          {(['context', 'local', 'project'] as const).map((key) => {
+          {(['upstream', 'context', 'local', 'project'] as const).map((key) => {
+            if (key === 'upstream' && (!inline || current.data.memory)) return null
             if (current.data.memory && key === 'context') return null
             return (
               <button
@@ -109,13 +137,15 @@ export function Handoff({ id }: { id: string }) {
                   setMode(key)
                 }}
               >
-                {key === 'context'
-                  ? '含上游'
-                  : key === 'project'
-                    ? '项目多选'
-                    : current.data.memory
-                      ? '仅此记忆'
-                      : '仅本段'}
+                {key === 'upstream'
+                  ? '仅上游'
+                  : key === 'context'
+                    ? '含上游'
+                    : key === 'project'
+                      ? '项目多选'
+                      : current.data.memory
+                        ? '仅此记忆'
+                        : '仅本段'}
               </button>
             )
           })}
@@ -167,12 +197,28 @@ export function Handoff({ id }: { id: string }) {
         </div>
       ) : (
         <small>
-          {mode === 'context'
-            ? '包含本段历史和已启用的上游，可能涉及其他项目。'
-            : current?.data.memory
-              ? '只包含记忆标题和正文。'
-              : '只包含本段标题和历史消息。'}
+          {mode === 'upstream'
+            ? '自动合并已启用的上游，省略本段已有对话。可能包含其他项目的内容。'
+            : mode === 'context'
+              ? '包含本段历史和已启用的上游，可能涉及其他项目。'
+              : current?.data.memory
+                ? '只包含记忆标题和正文。'
+                : '只包含本段标题和历史消息。'}
         </small>
+      )}
+      {question && mode !== 'project' && (
+        <label className="handoff-question">
+          <input
+            type="checkbox"
+            checked={includeQuestion}
+            disabled={pending}
+            onChange={(e) => {
+              setIncludeQuestion(e.target.checked)
+              reset()
+            }}
+          />
+          附上画布中尚未发送的问题
+        </label>
       )}
       <div className="handoff-preview">
         <div className="handoff-line">
@@ -190,29 +236,45 @@ export function Handoff({ id }: { id: string }) {
           }
         />
       </div>
-      <small>请核对预览中的敏感内容。这份文字仅供目标对话参考，不会重建原会话和连线。</small>
+      {!inline && (
+        <small>请核对预览中的敏感内容。这份文字仅供目标对话参考，不会重建原会话和连线。</small>
+      )}
+      {inline && (
+        <small className="handoff-destination">
+          {source?.conversationId
+            ? atOriginal
+              ? '将补充到当前原会话。'
+              : '目标为打开画布时的 ChatGPT 对话，请确认目标。'
+            : '目标为当前 ChatGPT 网页的输入框。'}
+          只填入空白草稿，不会自动发送。
+        </small>
+      )}
       {tab > 0 && (
         <button
           type="button"
           className="soft"
-          onClick={() => returnToChat().catch(() => setStatus('原标签已关闭，请手动打开目标对话。'))}
+          onClick={() =>
+            returnToChat().catch(() => setStatus('原标签已关闭，请手动打开目标对话。'))
+          }
         >
           返回 ChatGPT 标签页
         </button>
       )}
-      {current?.data.external?.provider === 'chatgpt' && current.data.external.conversationId && (
-        <button
-          type="button"
-          className="soft"
-          onClick={() => {
-            originalChat(current.data.external?.conversationId)?.catch(() =>
-              setStatus('未能打开原链接，请在 ChatGPT 中搜索这段对话。'),
-            )
-          }}
-        >
-          打开原会话
-        </button>
-      )}
+      {!atOriginal &&
+        current?.data.external?.provider === 'chatgpt' &&
+        current.data.external.conversationId && (
+          <button
+            type="button"
+            className="soft"
+            onClick={() => {
+              originalChat(current.data.external?.conversationId)?.catch(() =>
+                setStatus('未能打开原链接，请在 ChatGPT 中搜索这段对话。'),
+              )
+            }}
+          >
+            打开原会话
+          </button>
+        )}
       {status && (
         <div className="handoff-status" role="status">
           {status}
@@ -226,12 +288,18 @@ export function Handoff({ id }: { id: string }) {
         <button
           type="button"
           disabled={disabled}
-          className={canAttach ? 'soft' : 'primary'}
+          className={canAttach || inline ? 'soft' : 'primary'}
           onClick={copy}
         >
           <Copy size={15} />
           复制文本
         </button>
+        {inline && (
+          <button type="button" disabled={disabled} className="primary" onClick={fill}>
+            <MessageSquareText size={15} />
+            填入 ChatGPT 草稿
+          </button>
+        )}
         {canAttach && (
           <button type="button" disabled={disabled} className="primary" onClick={attach}>
             <Paperclip size={15} />

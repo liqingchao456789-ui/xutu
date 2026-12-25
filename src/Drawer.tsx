@@ -1,3 +1,4 @@
+import { inline } from './inline'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -47,7 +48,9 @@ export function Drawer({ id }: { id: string }) {
     const el = body.current
     if (!el) return
     const found =
-      message && prev.current === messages.length ? document.getElementById('message-' + message) : null
+      message && prev.current === messages.length
+        ? document.getElementById('message-' + message)
+        : null
     if (found) found.scrollIntoView({ block: 'center' })
     else el.scrollTop = el.scrollHeight
     prev.current = messages.length
@@ -166,7 +169,11 @@ export function Drawer({ id }: { id: string }) {
               </button>
             )}
             <div className="byline">
-              {m.role === 'user' ? '我' : m.triggeredBy === '示例' ? 'AI · 示例' : m.triggeredBy || 'AI'}
+              {m.role === 'user'
+                ? '我'
+                : m.triggeredBy === '示例'
+                  ? 'AI · 示例'
+                  : m.triggeredBy || 'AI'}
             </div>
             {m.role === 'user' ? (
               <div className="bubble">{m.content}</div>
@@ -219,17 +226,24 @@ export function Drawer({ id }: { id: string }) {
               setError('')
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
                 e.preventDefault()
                 void send()
               }
             }}
             placeholder={
-              plugin
-                ? '记一条笔记，内容只留在画布中…'
-                : notes
-                  ? '记录一条笔记，或在下方切换模型…'
-                  : '继续提问…'
+              inline
+                ? '写下问题，点「带回 ChatGPT」预览继承内容。按 Enter 仅记为笔记。'
+                : plugin
+                  ? '记一条笔记，内容只留在画布中…'
+                  : notes
+                    ? '记录一条笔记，或在下方切换模型…'
+                    : '继续提问…'
             }
           />
           <div className="composer-bar">

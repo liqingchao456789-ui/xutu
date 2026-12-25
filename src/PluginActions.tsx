@@ -1,7 +1,9 @@
+import { archive, refreshArchive } from './archive'
+import { inline } from './inline'
 import { useEffect } from 'react'
 import { ArrowLeft, FileDown, FileUp, Maximize, Minimize, Paperclip, Send } from 'lucide-react'
 import { attachContext, returnToChat, toggleFullscreen, useHost, widget } from './host'
-import { dialog, focusProject, revealNode, saveCanvas, say, see, view } from './view'
+import { closePanel, dialog, focusProject, revealNode, saveCanvas, say, see, view } from './view'
 import { flow } from './project'
 import { activeRoot } from './storage'
 import { owner } from './utils/projectGraph'
@@ -9,15 +11,22 @@ import './plugin.css'
 
 export function PluginActions() {
   const { canFullscreen, fullscreen, tab, source, attached } = useHost()
+  const matchedCount = archive((s) => (s.match?.matched ? s.match.indexes.length : 0))
   const active = view((s) => s.active || s.selected)
   useEffect(() => {
+    if (inline) {
+      // A preview or an import prepared for the previous page must not follow
+      // the user to a different conversation. Keep unsent canvas notes intact.
+      if (!see().modal || see().modal === 'handoff' || see().modal === 'import') closePanel()
+      void refreshArchive()
+    }
     if (!source || see().active || see().modal || see().search) return
     const nodes = flow().nodes.filter((n) => n.data.external?.provider === source.provider)
     const chat =
       source.conversationId &&
       nodes.filter((n) => n.data.external?.conversationId === source.conversationId)
     if (chat && chat.length === 1) {
-      revealNode(chat[0].id)
+      if (see().selected !== chat[0].id) revealNode(chat[0].id)
       return
     }
     const matches = new Set(
@@ -27,12 +36,22 @@ export function PluginActions() {
     )
     if (matches.size === 1) focusProject([...matches][0])
   }, [source])
+  function prepare() {
+    const current = source?.conversationId
+      ? flow().nodes.filter(
+          (n) =>
+            n.data.external?.provider === 'chatgpt' &&
+            n.data.external?.conversationId === source.conversationId,
+        )
+      : []
+    dialog('handoff', active || (current.length === 1 && current[0].id) || activeRoot())
+  }
   const modeTitle = fullscreen ? '收起画布' : '全屏画布'
   return (
     <div className="plugin-actions">
-      {tab > 0 && (
+      {(inline || tab > 0) && (
         <button
-          title="返回 ChatGPT 标签页"
+          title={inline ? '返回 ChatGPT' : '返回 ChatGPT 标签页'}
           onClick={() => returnToChat().catch(() => say('请手动打开 ChatGPT 标签页'))}
         >
           <ArrowLeft size={15} />
@@ -69,13 +88,9 @@ export function PluginActions() {
       )}
       <button title="导入项目" onClick={() => dialog('import')}>
         <FileUp size={15} />
-        <span>导入项目</span>
+        <span>导入项目{inline && matchedCount ? ' · ' + matchedCount : ''}</span>
       </button>
-      <button
-        className="prepare"
-        title="带回 ChatGPT"
-        onClick={() => dialog('handoff', active || activeRoot())}
-      >
+      <button className="prepare" title="带回 ChatGPT" onClick={prepare}>
         <Send size={15} />
         <span>带回 ChatGPT</span>
       </button>

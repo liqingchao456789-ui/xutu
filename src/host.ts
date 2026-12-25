@@ -1,3 +1,4 @@
+import { closeInline, connectInline, inline } from './inline'
 import { create } from 'zustand'
 import { App as McpApp } from '@modelcontextprotocol/ext-apps'
 import type { ChatNodeData } from './types/flow'
@@ -56,9 +57,11 @@ export const useHost = create<Host>(() => ({
 export const currentProject = () => useHost.getState().source
 let app: McpApp | undefined
 export function initializeHost() {
+  if (inline) return connectInline((hint) => useHost.setState(sourceParams(hint)))
   if (extension) {
     chromeApi()?.runtime?.onMessage?.addListener((message, sender) => {
-      if (sender.id !== chromeApi()?.runtime.id || sender.tab || message.type !== 'xutu-open') return
+      if (sender.id !== chromeApi()?.runtime.id || sender.tab || message.type !== 'xutu-open')
+        return
       const url = new URL(location.href)
       url.hash = message.source || ''
       history.replaceState(history.state, '', url)
@@ -67,7 +70,7 @@ export function initializeHost() {
   }
   if (!widget || window.parent === window) return
   const host = new McpApp(
-    { name: 'xutu', version: '1.6.0' },
+    { name: 'xutu', version: '1.7.0' },
     { availableDisplayModes: ['fullscreen', 'inline'] },
     { autoResize: false },
   )
@@ -103,7 +106,10 @@ export function initializeHost() {
 export async function attachContext(text: string): Promise<void> {
   if (!app || !useHost.getState().canAttach) throw Error('当前窗口不支持附加上下文。')
   // This is the only code path that hands conversation text to the model.
-  await app.updateModelContext({ content: text ? [{ type: 'text', text }] : [] }, { timeout: 12000 })
+  await app.updateModelContext(
+    { content: text ? [{ type: 'text', text }] : [] },
+    { timeout: 12000 },
+  )
   useHost.setState({ attached: !!text })
 }
 export async function toggleFullscreen() {
@@ -113,6 +119,7 @@ export async function toggleFullscreen() {
   useHost.setState({ fullscreen: r.mode === 'fullscreen' })
 }
 export async function returnToChat() {
+  if (inline) return closeInline()
   const api = chromeApi()
   if (!api || !useHost.getState().tab) throw Error()
   const tab = await api.tabs.update(useHost.getState().tab, { active: true })
@@ -122,7 +129,10 @@ export async function saveHostFile(name: string, text: string, mimeType: string)
   if (!app?.getHostCapabilities()?.downloadFile) return false
   const r = await app.downloadFile({
     contents: [
-      { type: 'resource', resource: { uri: 'file:///' + encodeURIComponent(name), mimeType, text } },
+      {
+        type: 'resource',
+        resource: { uri: 'file:///' + encodeURIComponent(name), mimeType, text },
+      },
     ],
   })
   if (r.isError) throw new Error('宿主未保存文件。')

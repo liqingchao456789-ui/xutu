@@ -1,5 +1,13 @@
 import { projectHint } from './source.js'
 async function openCanvas(tab) {
+  if (tab.url && new URL(tab.url).origin === 'https://chatgpt.com') {
+    try {
+      const handled = await chrome.tabs.sendMessage(tab.id, { type: 'xutu-toggle' }, { frameId: 0 })
+      if (handled) return
+    } catch {
+      /* Already-open pages may need one refresh after install. */
+    }
+  }
   const base = chrome.runtime.getURL('index.html')
   const source = projectHint(tab.url, tab.id)
   const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB'] })
@@ -16,3 +24,23 @@ async function openCanvas(tab) {
   }
 }
 chrome.action.onClicked.addListener(openCanvas)
+
+// Only Chrome can attest that this request came from an extension subframe.
+// The isolated script sends the challenge back to its own closed-shadow iframe,
+// never to the host window. The worker handles no conversation text.
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (
+    message?.type !== 'xutu-join' ||
+    sender.id !== chrome.runtime.id ||
+    !sender.tab?.id ||
+    !(sender.frameId > 0) ||
+    sender.url !== chrome.runtime.getURL('index.html') ||
+    typeof message.nonce !== 'string' ||
+    !/^[0-9a-f-]{36}$/.test(message.nonce)
+  )
+    return
+  chrome.tabs
+    .sendMessage(sender.tab.id, { type: 'xutu-connect', nonce: message.nonce }, { frameId: 0 })
+    .then(respond, () => respond(false))
+  return true
+})

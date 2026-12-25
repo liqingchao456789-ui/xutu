@@ -4,40 +4,52 @@
 
 ![从项目起点展开的会话和画布](docs/canvas.png)
 
-[下载 1.6 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.6.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
+[下载 1.7 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.7.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
 
 ## 选一个入口
 
 | 下载包 | 适合的用法 | 画布保存位置 |
 | --- | --- | --- |
-| `xutu-chrome.zip` | 在 ChatGPT 网页与叙图之间切换，整理会话，再带回选中的上下文 | 当前 Chrome 配置下的扩展数据库 |
+| `xutu-chrome.zip` | 从 ChatGPT 网页侧栏原地切换画布，自动整理上游内容，确认后填入草稿 | 当前 Chrome 配置下的扩展数据库 |
 | `xutu-local.zip` | 在本机直接记笔记、调用 Codex CLI 或兼容 API 继续对话 | 本地服务对应的浏览器数据库 |
 | `xutu-chatgpt-mcp.zip` | 在支持 MCP Apps 的客户端测试内嵌画布，需要配置宿主 | 临时内存，关闭前请导出 |
 
 三个入口的存储相互独立。要在它们之间迁移，请先「导出整个画布」，再单独导入该 JSON。备份包含明文对话和记忆，请妥善保管。更新扩展前先备份，保留原目录并重新加载，避免卸载导致本地数据丢失。
 
-## 从 Chrome 开始
+## 在 ChatGPT 网页内切换
 
-1. 解压 `xutu-chrome.zip` 到一个固定文件夹。打开 `chrome://extensions`，启用「开发者模式」，点击「加载已解压的扩展程序」，选中含 `manifest.json` 的目录。建议在工具栏固定「叙图」。
-2. 打开 ChatGPT 项目或会话，点击扩展图标。叙图会打开独立标签页，以后会复用它。点左上方的「ChatGPT」可回到原标签页。
-3. 试用时点「导入项目」，选择 [ChatGPT-项目导入示例.json](examples/ChatGPT-项目导入示例.json)，选择「社区书展」并导入到一个新项目。两段会话各自从起点出发。将「展览动线」右侧的「＋」拖到「展签文案」，单击后者检查上游内容。
-4. 用真实记录时，请先[从 ChatGPT 获取自己的数据导出包](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data)，解压后选择 `conversations.json` 或多个分卷。若有 `projects.json`，可一起选中。文件在本机解析。
+1. 解压 `xutu-chrome.zip` 到固定目录。打开 `chrome://extensions`，启用「开发者模式」，点「加载已解压的扩展程序」，选中含 `manifest.json` 的目录。允许扩展在 `https://chatgpt.com` 运行，然后刷新已打开的 ChatGPT 标签页。升级旧版时请先导出画布，替换原目录内容并重新加载扩展。
+2. 打开 ChatGPT 的项目或会话，点侧栏「画布模式」。侧栏收起或未识别时，可用页面左下角的浮动按钮或 Chrome 工具栏的叙图图标。点画布顶部「← ChatGPT」回到原网页。原网页与输入框会保留。在其他网站点击扩展图标仍可打开独立标签页。
+3. 先试用虚构数据。点「导入项目」，选择包内 [ChatGPT-项目导入示例.json](examples/ChatGPT-项目导入示例.json)，手动选择「社区书展」并导入到新项目。从「展览动线」右侧加号拖到「展签文案」，单击后者查看继承来源。
 
-![按来源项目筛选并核对会话](docs/project-import.png)
+![在离线模拟的侧栏中打开画布模式](docs/launcher.png)
 
-### 导入会发生什么
+截图取自虚构项目和离线测试页。已使用隔离的 Chromium 加载并验证扩展，尚未在登录后的 ChatGPT 网页上实测。网页更新、浏览器权限或工作区策略可能影响入口和编辑器适配。
 
-- **识别项目**　点击扩展时只用当前 ChatGPT 网址里的项目或会话标识来匹配。导出文件提供明确归属时，自动勾选同项目会话。只有不确定的分组线索时，界面会提示核对。没有项目字段时可搜索并逐条勾选。
-- **划分工作**　每次选一个目标项目。可把同一个来源项目分批导入到几个本地项目，再跨项目连接。导入只取当前分支的文字，跳过附件。连线由你决定。
-- **更新记录**　再次选择新导出文件并导入同一目标时，根据来源和会话 ID 核对历史。历史一致时追加新消息，保留连线与位置。冲突项跳过，不覆盖本地修改。缺少会话 ID、删除整块后再导入或另选目标时可能产生新卡片。
+## 当前项目的会话从哪里来
 
-### 把内容带回 ChatGPT
+首次使用需要[从 ChatGPT 导出自己的数据](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data)。解压后选择 `conversations.json` 或多个分卷。如果有 `projects.json`，请一起选择。
 
-右键卡片，选「带回 ChatGPT」。可选「仅本段」「含上游」或「项目多选」。含上游可能引用其他项目，多选只带勾选块本身。核对预览后复制文字，回原对话粘贴，或下载 Markdown 作为资料使用。支持附加上下文的 MCP 宿主还可在确认后附加预览文字。
+- **匹配当前项目**　进入画布时只按网页地址中的项目或会话标识匹配。导出文件中归属明确的会话可整组勾选。仅有未确认的 `gizmo_id`、重复版本冲突或标识缺失时，界面会提示复核。也能搜索、手动分组，分批导入到不同本地项目。
+- **可选的自动匹配**　点「保存副本并自动匹配」后，扩展会在当前浏览器配置内保存这一批文件中解析出的全部对话文字，**包括没有勾选的会话**。默认不保存这份额外副本。共用电脑或切换账号时，请使用独立 Chrome 配置。打开画布后「导入项目」会显示匹配数量，点开可预览并确认导入。「清除副本」保留已经导入画布的卡片。
+- **更新会话**　导出文件只反映导出时的历史。新会话和新消息需选择更新的文件。重新导入同一目标时，扩展核对会话标识与已有历史，只追加一致的新消息，保留卡片位置和连线。导入只取当前分支文字，跳过附件。
 
-![对照预览选择带回的材料](docs/handoff.png)
+![从上次保存的副本自动匹配当前项目](docs/project-import.png)
 
-**当前范围**　扩展使用 [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)，不读取聊天页面正文、Cookie 或账号会话列表。更新需要再次导入文件。叙图不会自动提交消息、在 ChatGPT 中创建嵌套项目、改写原聊天或同步画布连线。ChatGPT 的[项目记忆与分支](https://help.openai.com/en/articles/10169521-projects-in-chatgpt)由 ChatGPT 管理。把内容作为资料带回去[不会重建原始会话列表](https://help.openai.com/en/articles/9106926-transfer-exported-conversations-between-chatgpt-accounts)。
+## 把自动继承的上下文填入草稿
+
+1. 在准备继续提问的 ChatGPT 网页进入画布。若能唯一匹配导入过的对话，画布会定位该卡片。也可自己选中其他卡片。
+2. 点击「带回 ChatGPT」。扩展按当前连线自动整理上游，合并共同来源，尊重暂停、指定消息、摘要和固定快照等设置。在匹配原会话且存在上游内容时，默认选「仅上游」，省去本段历史。可改选「含上游」「仅本段」或「项目多选」。项目多选只取勾选的块。
+3. 需要附带新问题时，双击卡片，在画布输入框中写下问题，直接点「带回 ChatGPT」。按 Enter 仅记录本地笔记。预览中可取消附带问题。
+4. 核对预览、跨项目引用和目标页，点「填入 ChatGPT 草稿」。内容会出现在打开画布的原网页输入框，由你编辑和发送。填入后网页可以读取这份草稿。若已有草稿、页面已切换或编辑器不可用，扩展不会主动覆盖或自动重试。可以改用复制或下载 Markdown。
+
+![核对仅上游内容并填入空白草稿](docs/handoff.png)
+
+### 权限与边界
+
+扩展仅在 `https://chatgpt.com/*` 启用[网页内容脚本](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts)，用于放置入口、匹配当前地址和按需填入草稿。扩展不抓取网页聊天记录，不读取 Cookie，不调用未公开的账号接口，不点击发送按钮。当前实现不从在线项目实时列出会话。参见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/)及 [ChatGPT 项目说明](https://help.openai.com/en/articles/10169521-projects-in-chatgpt)。
+
+连线、分组和继承设置保存在叙图中。送往 ChatGPT 的是你核对的文字，原生项目和记忆设置保持不变。没有发送或附加的内容不会因连线自动进入 ChatGPT。请在发送前检查文字长度和敏感信息。
 
 ## 画布操作
 
@@ -75,7 +87,7 @@ npm start
 - 本地应用在 `dist/`，扩展在 `dist-extension/`，内嵌画布在 `plugin/widget.html`。用 `npm run dev` 启动前端开发环境，模型服务由 `npm start` 提供。
 - 可从 `src/utils/importChats.ts` 查看导入规则，`src/ImportPanel.tsx` 查看选择与更新逻辑，`src/Handoff.tsx` 查看带回内容的预览，`src/host.ts` 和 `plugin/` 查看宿主适配。
 - 已构建两个版本后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。
-- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，依次运行 `node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
+- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，依次运行 `node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
 
 ## 来源与许可
 

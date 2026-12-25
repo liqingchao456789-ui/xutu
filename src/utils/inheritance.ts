@@ -177,16 +177,21 @@ export function resolveContext(data: WorkspaceData, target: string) {
   return { sources, edgeIds, messages };
 }
 
+/** Format only permitted sources, without repeating a destination's existing messages. */
+export function upstreamText(data: WorkspaceData, id: string) {
+  const nodes = new Map(data.nodes.map(n => [n.id, n]));
+  return resolveContext(data, id).sources
+    .filter(s => s.content.trim()).map(s => labeled(s, nodes.get(s.id)!)).join('\n\n');
+}
+
 /** Capture upstream text and the local thread now; future reads need no live nodes. */
 export function snapshotSource(data: WorkspaceData, id: string): string {
-  const nodes = new Map(data.nodes.map(n => [n.id, n]));
-  const node = nodes.get(id);
+  const node = data.nodes.find(n => n.id === id);
   if (!node) return '';
   if (node.data.memory) return labeled({ id, mode: 'full', content: node.data.memory.text }, node);
   if (isRoot(node)) return project(node);
-  const { sources } = resolveContext(data, id);
   return [
-    ...sources.filter(s => s.content.trim()).map(s => labeled(s, nodes.get(s.id)!)),
+    upstreamText(data, id),
     labeled({ id, mode: 'full', content: transcript(data, id) }, node),
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }

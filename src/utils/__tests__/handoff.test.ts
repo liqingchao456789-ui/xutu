@@ -48,6 +48,18 @@ function fixture() {
 }
 
 describe('handoffText', () => {
+  it('supplements the current original chat without repeating its history', () => {
+    const board = fixture()
+    const scope = { mode: 'upstream', id: 'end' } as const
+    const draft = handoffText(board, scope)
+    expect(draft).toContain('one QUESTION')
+    expect(draft).toContain('other ANSWER')
+    expect(draft).toContain('MEMORY TEXT')
+    expect(draft.match(/root BRIEF/g)).toHaveLength(1)
+    expect(draft).not.toMatch(/end TITLE|end QUESTION|end ANSWER|other QUESTION|hidden|SECRET/)
+    board.nodes.find((n) => n.id === 'end')!.data.localOnly = true
+    expect(handoffText(board, scope)).toBe('')
+  })
   it('resolves enabled grants and a shared project brief, excluding unrelated data and system messages', () => {
     const text = handoffText(fixture(), { mode: 'context', id: 'end' })
     expect(text.match(/root BRIEF/g)).toHaveLength(1)

@@ -540,7 +540,7 @@ function MapSurface() {
   )
   function frame(duration = 230, focus?: string[]) {
     const b = box.current
-    if (!b) return
+    if (!b || !b.clientWidth || !b.clientHeight) return
     const ids = focus && new Set(focus)
     const all = ids ? nodes.filter((n) => ids.has(n.id)) : nodes
     if (!all.length) return

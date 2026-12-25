@@ -1,3 +1,4 @@
+import { inline } from './inline'
 import { create } from 'zustand'
 import { widget, saveHostFile } from './host'
 import { chat, flow, newSession, readBoard } from './project'
@@ -251,7 +252,7 @@ export function openChat(id: string, message = '') {
   }
   switchProject(home(id))
   const state = { project: dbState.getState().id, conversation: id }
-  if (!widget) {
+  if (!widget && !inline) {
     if (see().active || history.state?.conversation) history.replaceState(state, '', location.href)
     else history.pushState(state, '', location.href)
   }
