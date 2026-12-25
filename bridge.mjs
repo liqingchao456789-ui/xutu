@@ -3,7 +3,8 @@
 import { randomBytes } from 'node:crypto'
 
 const extension = /^chrome-extension:\/\/[a-p]{32}$/
-const actions = new Set(['/api/chat', '/api/codex/list', '/api/codex/read', '/api/bridge/status'])
+const actions = new Set(['/api/chat', '/api/codex/list', '/api/codex/read',
+  '/api/codex/sync', '/api/codex/turn', '/api/codex/watch', '/api/bridge/status'])
 const pairing = new Set(['/api/link/start', '/api/link/status', '/api/link/revoke'])
 const allowedHeaders = ['content-type', 'x-threadmap', 'x-xutu-token']
 const minute = 60_000
@@ -185,6 +186,7 @@ button:disabled{cursor:default;opacity:.5}
 <div hidden id="review">
 <ul>
 <li>列出本机 Codex 项目与会话，读取你勾选的会话内容。</li>
+<li>画布可见时自动同步已绑定的问答。选择「发送到 Codex」会在原会话中新增一轮对话，或按你的选择新建原生会话。</li>
 <li>在对话块里提问时，将问题与选定的上下文发给 Codex 或你配置的模型接口，可能消耗额度。</li>
 </ul>
 <section>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "叙图 · ChatGPT 会话画布",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "在 ChatGPT 网页内切换画布，选择已打开的会话或本机 Codex 记录，直接在对话块中提问。",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "storage", "contextMenus"],

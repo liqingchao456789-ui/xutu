@@ -94,6 +94,9 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
   const fault = dbState((s) => s.error)
   const draft = view((s) => s.drafts[id])
   const hasDownstream = useFlowStore((s) => s.edges.some((e) => e.source === id))
+  const native = useFlowStore((s) =>
+    s.nodes.some((n) => n.id === id && n.data.external?.provider === 'codex'),
+  )
   const initial = messages.findIndex((m) => m.id === initialMessage)
   const [cuts, setCuts] = useState<number[]>(() => (initial > 0 ? [initial] : []))
   const [edits, setEdits] = useState<Record<number, string>>({})
@@ -103,7 +106,8 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
   function titleFor(i: number) {
     const first = messages[i]
     const fallback = names(id).slice(0, 125) + ' · 第 ' + numberFor.get(i) + ' 块'
-    const topic = first.role === 'user' ? first.content.trim().split('\n')[0].trim().slice(0, 28) : ''
+    const topic =
+      first.role === 'user' ? first.content.trim().split('\n')[0].trim().slice(0, 28) : ''
     return edits[i] ?? (topic || fallback)
   }
   useEffect(() => {
@@ -115,7 +119,9 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
   function toggle(index: number) {
     setError('')
     setCuts((prev) =>
-      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index].sort((a, b) => a - b),
+      prev.includes(index)
+        ? prev.filter((i) => i !== index)
+        : [...prev, index].sort((a, b) => a - b),
     )
   }
   const incomplete = cuts.some((i) => !titleFor(i).trim())
@@ -139,7 +145,10 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
   }
   return (
     <div className="split-body">
-      <div className="split-instruction">点两条消息之间的剪刀，选择一个或多个切分位置。</div>
+      <div className="split-instruction">
+        点两条消息之间的剪刀，选择一个或多个切分位置。
+        {native && '切分后各块将停止同步，Codex 保留完整的原会话。'}
+      </div>
       <div className="cut-list" ref={list} aria-label="选择切分位置">
         <div className="piece-heading original-piece">
           <span>第 1 块</span>
@@ -149,7 +158,8 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
         {messages.map((message, i) => {
           const part = numberFor.get(i)
           const end = part ? (cuts[part - 1] ?? messages.length) : 0
-          const author = message.role === 'assistant' ? 'AI' : message.role === 'user' ? '我' : '系统'
+          const author =
+            message.role === 'assistant' ? 'AI' : message.role === 'user' ? '我' : '系统'
           return (
             <Fragment key={message.id}>
               {i > 0 && (
@@ -162,7 +172,8 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
                   onClick={() => toggle(i)}
                 >
                   <span>
-                    {part ? <X size={13} /> : <Scissors size={13} />} {part ? '取消切点' : '在此切分'}
+                    {part ? <X size={13} /> : <Scissors size={13} />}{' '}
+                    {part ? '取消切点' : '在此切分'}
                   </span>
                 </button>
               )}

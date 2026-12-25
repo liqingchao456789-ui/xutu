@@ -120,7 +120,7 @@ test('only one local decision can unlock the requested extension and intended AP
   const { start, send, review, decide, origin } = await fixture(t)
   const { id, token } = await start()
   assert.deepEqual(await (await send('/api/link/status', { token })).json(), { state: 'pending' })
-  for (const path of ['/api/chat', '/api/codex/list', '/api/codex/read', '/api/bridge/status'])
+  for (const path of ['/api/chat', '/api/codex/list', '/api/codex/read', '/api/codex/watch', '/api/codex/sync', '/api/codex/turn', '/api/bridge/status'])
     assert.equal((await send(path, { token })).status, 403)
   assert.equal((await send('/api/link/review', { data: { id } })).status, 403)
   const nonce = await review(id)
@@ -139,7 +139,7 @@ test('only one local decision can unlock the requested extension and intended AP
   assert.equal((await decide(id, nonce)).status, 200)
   assert.equal((await decide(id, nonce, 'denied')).status, 401)
   assert.deepEqual(await (await send('/api/link/status', { token })).json(), { state: 'approved' })
-  for (const path of ['/api/chat', '/api/codex/list', '/api/codex/read', '/api/bridge/status']) {
+  for (const path of ['/api/chat', '/api/codex/list', '/api/codex/read', '/api/codex/watch', '/api/codex/sync', '/api/codex/turn', '/api/bridge/status']) {
     const res = await send(path, { token, data: { payload: 'fixture' } })
     assert.equal(res.headers.get('access-control-allow-origin'), extensionOrigin)
     assert.deepEqual(await res.json(), { scope: 'extension', body: '{"payload":"fixture"}' })

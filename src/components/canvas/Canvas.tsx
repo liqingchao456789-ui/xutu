@@ -210,6 +210,12 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
           <div className="card-title">
             <code>{number(idx)}</code>
             <h3 title={data.topic}>{data.topic}</h3>
+            {data.external?.conversationId && ['chatgpt','codex'].includes(data.external.provider) && (
+              <small className="origin-mark" title={data.external.provider === 'codex' ?
+                (data.codexSync==='live'?'双向同步 Codex 原会话':'Codex 本地副本'):'已关联原会话'}>
+                {data.external.provider==='codex'?(data.codexSync==='live'?'⇄ Codex':'Codex'):'ChatGPT'}
+              </small>
+            )}
             <button
               className="icon nodrag"
               title="编辑会话"

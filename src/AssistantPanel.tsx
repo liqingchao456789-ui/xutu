@@ -20,7 +20,7 @@ export function AssistantPanel({ settings = false }: { settings?: boolean }) {
         <>
           <p>
             在扩展目录双击「启动叙图助手.command」，再点下方按钮授权。助手只在本机运行，可读取你勾选的
-            Codex 会话，并将问题和已启用的上下文交给所选模型。
+            Codex 会话。绑定后可同步问答，发送时会把问题和启用的上下文写入对应的 Codex 会话。
           </p>
           <button type="button" className="primary" disabled={busy} onClick={connectAssistant}>
             {busy ? '请在授权页确认…' : '连接本机'}

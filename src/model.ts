@@ -4,6 +4,7 @@ import { assistantRequest, assistantLink } from './assistantLink'
 import { create } from 'zustand'
 import { chat, flow, readBoard } from './project'
 import { resolveContext } from './utils/inheritance'
+import { nativeMode, sendNative } from './nativeThreads'
 
 export interface Config {
   provider: 'notes' | 'codex' | 'compatible'
@@ -61,7 +62,15 @@ export async function submit(id: string, text: string) {
   const node = flow().nodes.find((n) => n.id === id)
   if (!node || isRoot(node) || isMemory(node)) throw Error('会话不存在。')
   const original = chat().conversations[id]
-  if (config.provider === 'notes') {
+  if (nativeMode(node)) {
+    const controller = new AbortController()
+    useModel.setState({ busy: id, controller })
+    try {
+      await sendNative(id, text, controller.signal)
+    } finally {
+      useModel.setState({ busy: '', controller: undefined })
+    }
+  } else if (config.provider === 'notes') {
     chat().addMessage(id, 'user', text, undefined, '本地笔记')
   } else {
     const messages = [...resolveContext(readBoard(), id).messages, { role: 'user', content: text }]

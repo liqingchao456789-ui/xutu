@@ -20,7 +20,7 @@ threadmap_running() {
 if threadmap_running; then
   if ! /usr/bin/curl -q -fsS --noproxy '*' --max-time 2 \
     -H "Origin: $url" -H 'X-Threadmap: 1' -H 'Content-Type: application/json' \
-    -d '{}' "$url/api/bridge/status" 2>/dev/null | /usr/bin/grep -q '"name":"xutu"'; then
+    -d '{}' "$url/api/bridge/status" 2>/dev/null | /usr/bin/grep -q '"threadSync":true'; then
     threadmap_error '旧版叙图仍在运行。请先在旧终端按 Control+C 停止服务，再重新打开新版叙图。'
   fi
   printf '叙图已启动。请回到现有标签页，或在同一浏览器中访问 %s\n' "$url"

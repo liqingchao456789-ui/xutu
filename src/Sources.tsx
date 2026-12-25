@@ -1,3 +1,5 @@
+import { flow } from './project'
+import { owner } from './utils/projectGraph'
 import { useExcerpt } from './inline'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Folder, RotateCw, Search } from 'lucide-react'
@@ -7,9 +9,10 @@ import { AssistantPanel } from './AssistantPanel'
 import { ImportPanel } from './ImportPanel'
 import { TabPicker } from './TabPicker'
 import { dbState } from './storage'
-import { see, focusProject, resetView, revealNode, say } from './view'
+import { show, see, focusProject, resetView, revealNode, say, dialog } from './view'
 import {
   addSources,
+  bindEmpty,
   agentItems,
   webItems,
   type SourceItem,
@@ -21,7 +24,8 @@ import './sources.css'
 type Page = { threads: AgentThread[]; nextCursor: string | null }
 type Source = 'web' | 'codex' | 'file' | 'excerpt'
 type Add = (items: SourceItem[]) => void
-function CodexPicker({ onAdd }: { onAdd: Add }) {
+function CodexPicker({ onAdd, single = false }: { onAdd: Add; single?: boolean }) {
+  const [sync, setSync] = useState(true)
   const online = assistantLink((s) => s.online)
   const [rows, setRows] = useState<AgentThread[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -91,7 +95,7 @@ function CodexPicker({ onAdd }: { onAdd: Add }) {
     )
     .filter((g) => g.length)
   function toggle(group: AgentThread[], active: boolean) {
-    const next = new Set(selected)
+    const next = single ? new Set<string>() : new Set(selected)
     for (const t of group)
       if (active) next.add(t.id)
       else next.delete(t.id)
@@ -120,7 +124,7 @@ function CodexPicker({ onAdd }: { onAdd: Add }) {
           throw Error('会话标识不匹配，未添加。')
         collected.push(...result.threads)
       }
-      if (!ac.signal.aborted) onAdd(agentItems(collected))
+      if (!ac.signal.aborted) onAdd(agentItems(collected, sync))
     } catch (e) {
       if (!ac.signal.aborted) report((e as Error).message)
     } finally {
@@ -162,18 +166,20 @@ function CodexPicker({ onAdd }: { onAdd: Add }) {
         {matches.map((g) => (
           <section key={g[0].projectId}>
             <label className="source-heading">
-              <input
-                type="checkbox"
-                disabled={!!busy}
-                aria-label={'选择本页项目 ' + g[0].projectName}
-                checked={g.every((t) => selected.has(t.id))}
-                ref={(n) => {
-                  if (n)
-                    n.indeterminate =
-                      g.some((t) => selected.has(t.id)) && !g.every((t) => selected.has(t.id))
-                }}
-                onChange={(e) => toggle(g, e.target.checked)}
-              />
+              {!single && (
+                <input
+                  type="checkbox"
+                  disabled={!!busy}
+                  aria-label={'选择本页项目 ' + g[0].projectName}
+                  checked={g.every((t) => selected.has(t.id))}
+                  ref={(n) => {
+                    if (n)
+                      n.indeterminate =
+                        g.some((t) => selected.has(t.id)) && !g.every((t) => selected.has(t.id))
+                  }}
+                  onChange={(e) => toggle(g, e.target.checked)}
+                />
+              )}
               <Folder size={15} />
               <b>{g[0].projectName}</b>
               <small>{g.length} 段</small>
@@ -213,13 +219,27 @@ function CodexPicker({ onAdd }: { onAdd: Add }) {
           {error}
         </small>
       )}
+      {!single && (
+        <label className="sync-choice">
+          <input
+            type="checkbox"
+            checked={sync}
+            onChange={(e) => setSync(e.target.checked)}
+            disabled={!!busy}
+          />
+          与 Codex 原会话双向同步
+        </label>
+      )}
       <small>
-        按工作目录分组。勾选项目会选中已列出的会话。确认后仅读取所选会话中的用户和助手文字，继续提问不会改写原会话。
+        {single ? '选择一段已有会话。' : '按工作目录分组，项目勾选当前筛选出的会话。'}
+        {sync
+          ? '自动接收新的文字问答。点「发送到 Codex」后，问题和启用的上游内容会写进原会话。'
+          : '只添加问答副本，已有绑定保持原设置。'}
       </small>
       <div className="actions">
         <small>已选 {selected.size} 段</small>
         <button className="primary" disabled={!!busy || !selected.size} onClick={add}>
-          添加到画布
+          {single ? '绑定到此块' : '添加到画布'}
         </button>
       </div>
     </div>
@@ -227,13 +247,14 @@ function CodexPicker({ onAdd }: { onAdd: Add }) {
 }
 
 export function Sources({ file = false }: { file?: boolean }) {
+  const binding = see().item === 'bind' ? see().active : ''
   const excerpt = useExcerpt((s) => s.value)
   const [page, open] = useState<Source>(
     see().item === 'excerpt' && excerpt
       ? 'excerpt'
       : file || widget
         ? 'file'
-        : extension
+        : extension && !binding
           ? 'web'
           : 'codex',
   )
@@ -246,6 +267,18 @@ export function Sources({ file = false }: { file?: boolean }) {
   )
   const { projects, id } = dbState()
   const [target, setTarget] = useState('')
+  const [asAnswer, markAnswer] = useState(true)
+  const [paired, pair] = useState(false)
+  const matches = excerpt?.conversationId
+    ? flow().nodes.filter(
+        (n) =>
+          n.data.external?.provider === 'chatgpt' &&
+          n.data.external.conversationId === excerpt.conversationId &&
+          (!target || owner(n) === target),
+      )
+    : []
+  const draftId = matches.length === 1 ? matches[0].id : ''
+  const pendingQuestion = see().drafts[draftId]?.trim()
   const [error, report] = useState('')
   const names: Record<Source, string> = {
     web: 'ChatGPT 网页',
@@ -253,15 +286,35 @@ export function Sources({ file = false }: { file?: boolean }) {
     file: '文件与备份',
     excerpt: '摘录文字',
   }
-  const pages: Source[] = extension ? ['web', 'codex', 'file'] : ['codex', 'file']
-  if (excerpt) pages.unshift('excerpt')
+  const pages: Source[] = extension ? ['web', 'codex'] : ['codex']
+  if (!binding) pages.push('file')
+  if (excerpt && !binding) pages.unshift('excerpt')
   function finish() {
     resetView()
     say(widget ? '已导入临时画布，关闭前请导出备份' : '已导入，内容保存在当前浏览器')
   }
   function add(items: SourceItem[]) {
     try {
+      if (binding) {
+        if (items.length !== 1) throw Error('请选择一段要绑定的会话。')
+        bindEmpty(binding, items[0])
+        dialog('')
+        say(
+          items[0].provider === 'codex'
+            ? '已绑定原会话，问答会写入 Codex'
+            : '已关联 ChatGPT 原会话，可手动带回问题',
+        )
+        return
+      }
       const { focus, nodeId, projects, added, updated, skipped } = addSources(items, target)
+      if (
+        page === 'excerpt' &&
+        nodeId === draftId &&
+        items[0]?.pairedQuestion &&
+        updated &&
+        items[0].pairedQuestion === see().drafts[nodeId]?.trim()
+      )
+        show((state) => ({ drafts: { ...state.drafts, [nodeId]: '' } }))
       if (focus) focusProject(focus)
       else resetView()
       if (nodeId && items.length === 1) revealNode(nodeId)
@@ -300,13 +353,16 @@ export function Sources({ file = false }: { file?: boolean }) {
           ))}
         </div>
       )}
-      {page !== 'file' && (
+      {!binding && page !== 'file' && (
         <label className="source-target">
           添加到
           <select
             aria-label="添加到项目"
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onChange={(e) => {
+              setTarget(e.target.value)
+              pair(false)
+            }}
           >
             <option value="">
               按来源项目分组{page === 'web' ? ' · 归属不明放到当前项目' : ''}
@@ -333,12 +389,44 @@ export function Sources({ file = false }: { file?: boolean }) {
               选中的文字
               <textarea value={text} onChange={(e) => edit(e.target.value)} rows={8} />
             </label>
-            <small>只加入这段摘录和当前会话链接。已有对应的对话块时，摘录追加到该块。</small>
+            <div className="modes">
+              <button className={asAnswer ? 'on' : ''} onClick={() => markAnswer(true)}>
+                ChatGPT 回复
+              </button>
+              <button className={!asAnswer ? 'on' : ''} onClick={() => markAnswer(false)}>
+                我的提问
+              </button>
+            </div>
+            {asAnswer && pendingQuestion && (
+              <label className="sync-choice">
+                <input type="checkbox" checked={paired} onChange={(e) => pair(e.target.checked)} />
+                <span>
+                  我已发送过这个问题，一起保存并清空草稿
+                  <br />
+                  {pendingQuestion}
+                </span>
+              </label>
+            )}
+            <small>
+              {draftId
+                ? '将追加到「' + matches[0].data.topic + '」。'
+                : '按原会话链接匹配，找不到对应块时新建一块。'}
+            </small>
             <div className="actions">
               <button
                 className="primary"
                 disabled={!text.trim()}
-                onClick={() => add(webItems([{ ...excerpt, text: text.trim() }]))}
+                onClick={() =>
+                  add([
+                    {
+                      ...excerpt,
+                      provider: 'chatgpt',
+                      text: text.trim(),
+                      excerptRole: asAnswer ? 'assistant' : 'user',
+                      pairedQuestion: asAnswer && paired ? pendingQuestion : undefined,
+                    },
+                  ])
+                }
               >
                 添加到画布
               </button>
@@ -350,9 +438,9 @@ export function Sources({ file = false }: { file?: boolean }) {
       ) : page === 'file' ? (
         <ImportPanel done={finish} />
       ) : page === 'web' ? (
-        <TabPicker onAdd={(items) => add(webItems(items))} />
+        <TabPicker single={!!binding} onAdd={(items) => add(webItems(items))} />
       ) : (
-        <CodexPicker onAdd={add} />
+        <CodexPicker single={!!binding} onAdd={add} />
       )}
     </div>
   )

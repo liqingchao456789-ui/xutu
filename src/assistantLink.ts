@@ -13,7 +13,7 @@ type Chrome = {
   tabs: { create(opts: { url: string }): Promise<unknown> }
 }
 const browser = () => (globalThis as typeof globalThis & { chrome?: Chrome }).chrome
-const key = 'xutu.helper.session'
+const key = 'xutu.helper.session.19'
 let token = ''
 type Link = { online: boolean; busy: boolean; codex: boolean; error: string }
 export const assistantLink = create<Link>(() => ({
@@ -58,7 +58,10 @@ async function request<T>(
     if (extension && auth && token === auth) update({ online: false, error: unavailable })
     throw Error(extension ? unavailable : '无法连接叙图本机服务。')
   }
-  if (extension && (response.status === 401 || response.status === 403)) {
+  if (
+    extension &&
+    (response.status === 401 || (response.status === 403 && path !== '/api/codex/turn'))
+  ) {
     if (auth && token === auth) await clear()
     throw Error('授权已失效，请重新连接本机助手。')
   }
@@ -68,13 +71,15 @@ async function request<T>(
 }
 
 async function check(secret: string) {
-  const result = await request<{ name: string; codex: boolean }>(
+  const result = await request<{ name: string; codex: boolean; threadSync: boolean }>(
     '/api/bridge/status',
     secret,
     {},
     AbortSignal.timeout(7000),
   )
   if (result.name !== 'xutu') throw Error(unavailable)
+  if (!result.threadSync)
+    throw Error('助手版本过旧，请先停止旧助手，再运行新版「启动叙图助手.command」。')
   token = secret
   update({ online: true, error: '', codex: result.codex })
 }
@@ -143,7 +148,13 @@ export async function disconnectAssistant() {
   }
 }
 export function assistantRequest<T>(
-  path: '/api/codex/list' | '/api/codex/read' | '/api/chat',
+  path:
+    | '/api/codex/list'
+    | '/api/codex/read'
+    | '/api/chat'
+    | '/api/codex/watch'
+    | '/api/codex/sync'
+    | '/api/codex/turn',
   data: unknown,
   signal?: AbortSignal,
 ) {

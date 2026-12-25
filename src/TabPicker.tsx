@@ -58,7 +58,13 @@ function ItemFields({
   )
 }
 
-export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
+export function TabPicker({
+  onAdd,
+  single = false,
+}: {
+  onAdd: (items: WebItem[]) => void
+  single?: boolean
+}) {
   const [host] = useState(currentProject)
   const [items, setItems] = useState<WebItem[]>([])
   const [chosen, choose] = useState(new Set<string>())
@@ -72,7 +78,10 @@ export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
   const [link, setLink] = useState('')
   const [linkFields, setLinkFields] = useState<Edit>({})
   const parsed = webLink(link)
-  const groups = useMemo(() => groupWebItems(items, query), [items, query])
+  const groups = useMemo(
+    () => groupWebItems(single ? items.filter((i) => i.conversationId) : items, query),
+    [items, query, single],
+  )
   const selected = manual
     ? parsed
       ? [edited(parsed, linkFields)]
@@ -97,7 +106,15 @@ export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
       if (!active) return
       setItems(next)
       choose((prev) =>
-        revision ? new Set(next.map(webKey).filter((k) => prev.has(k))) : preselected(next, host),
+        revision
+          ? new Set(next.map(webKey).filter((k) => prev.has(k)))
+          : single
+            ? new Set(
+                next
+                  .filter((i) => i.conversationId && i.conversationId === host?.conversationId)
+                  .map(webKey),
+              )
+            : preselected(next, host),
       )
       setLoading(false)
     }
@@ -105,11 +122,11 @@ export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
     return () => {
       active = false
     }
-  }, [revision, host])
+  }, [revision, host, single])
 
   function toggle(rows: WebItem[], check: boolean) {
     choose((previous) => {
-      const next = new Set(previous)
+      const next = single ? new Set<string>() : new Set(previous)
       for (const row of rows) {
         const key = webKey(row)
         if (check) next.add(key)
@@ -195,7 +212,7 @@ export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
                             ? '项目与已打开的会话'
                             : group.title}
                         </span>
-                        {group.items.length > 1 && (
+                        {!single && group.items.length > 1 && (
                           <button type="button" onClick={() => toggle(group.items, !all)}>
                             {all ? '取消全选' : query.trim() ? '全选匹配项' : '全选此组'}
                           </button>
@@ -285,10 +302,12 @@ export function TabPicker({ onAdd }: { onAdd: (items: WebItem[]) => void }) {
         <button
           type="button"
           className="primary"
-          disabled={(!manual && loading) || !selected.length}
+          disabled={
+            (!manual && loading) || !selected.length || (single && !selected[0]?.conversationId)
+          }
           onClick={() => onAdd(selected)}
         >
-          添加到画布
+          {single ? '绑定到此块' : '添加到画布'}
         </button>
       </div>
     </div>

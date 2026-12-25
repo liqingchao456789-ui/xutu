@@ -84,6 +84,13 @@ export function splitSession(
     for (const m of segment) owners.set(m.id, i)
     if (i === 0) {
       conversations[id] = { ...chat, messages: segment }
+      // A local split must never re-import the tail or rewrite the native history.
+      if (original.data.external?.provider === 'codex' || original.data.codexSync) {
+        nodes[nodes.indexOf(original)] = {
+          ...original,
+          data: { ...original.data, external: undefined, codexSync: 'off', codexPrefix: undefined },
+        }
+      }
       continue
     }
     const nodeId = ids[i]

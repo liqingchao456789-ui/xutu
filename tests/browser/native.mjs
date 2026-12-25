@@ -1,0 +1,459 @@
+// Run: node tests/browser/native.mjs [--rpc-only|--sync-only|--cross-only|--ui-only]
+// Local fixture only. No user profile, credentials, live model or real history.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
+import { mkdtemp, mkdir, writeFile, realpath, rm, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
+import * as zlib from 'node:zlib'
+
+const cli =
+  process.env.XUTU_TEST_CLI ||
+  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+const chromiumPath = process.env.CHROMIUM
+const root = await realpath(await mkdtemp(join(tmpdir(), 'xutu-native19-')))
+const cwd = join(root, 'empty-project'),
+  home = join(root, 'home'),
+  codex = join(root, 'codex'),
+  temp = join(root, 'tmp')
+const exe = join(root, 'isolated-codex'),
+  log = join(root, 'cli.log')
+for (const dir of [cwd, home, codex, temp]) await mkdir(dir)
+process.chdir(cwd)
+for (const key of Object.keys(process.env)) delete process.env[key]
+const calls = []
+const replies = ['fixture-reply-one', 'fixture-reply-two']
+const local = createServer(async (req, res) => {
+  try {
+    const chunks = []
+    for await (const b of req) chunks.push(b)
+    const raw = Buffer.concat(chunks)
+    if (req.method !== 'POST' || req.url.split('?')[0] !== '/v1/responses') {
+      res.writeHead(404).end('{}')
+      return
+    }
+    const payload = req.headers['content-encoding'] === 'zstd' ? zlib.zstdDecompressSync(raw) : raw
+    const modelRequest = JSON.parse(payload.toString('utf8'))
+    console.log('tools', modelRequest.tools?.map((t) => t.name || t.type) ?? [])
+    const text = JSON.stringify(modelRequest.input)
+    const answer = text.includes('xutu-question-two') ? replies[1] : replies[0]
+    calls.push({
+      one: text.includes('xutu-question-one'),
+      two: text.includes('xutu-question-two'),
+      prior: text.includes(replies[0]),
+    })
+    const id = 'msg-fixture-' + calls.length
+    const item = {
+      id,
+      type: 'message',
+      role: 'assistant',
+      phase: 'final_answer',
+      status: 'completed',
+      content: [{ type: 'output_text', text: answer, annotations: [] }],
+    }
+    const response = {
+      id: 'resp-fixture-' + calls.length,
+      object: 'response',
+      created_at: Math.floor(Date.now() / 1000),
+      status: 'completed',
+      output: [item],
+      usage: { input_tokens: 42, output_tokens: 2, total_tokens: 44 },
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
+    for (const data of [
+      { type: 'response.created', response: { ...response, output: [], status: 'in_progress' } },
+      {
+        type: 'response.output_item.added',
+        item: { ...item, content: [], status: 'in_progress' },
+        output_index: 0,
+      },
+      {
+        type: 'response.output_text.delta',
+        item_id: id,
+        delta: answer,
+        content_index: 0,
+        output_index: 0,
+      },
+      { type: 'response.output_item.done', item, output_index: 0 },
+      { type: 'response.completed', response },
+    ])
+      res.write('event: ' + data.type + '\ndata: ' + JSON.stringify(data) + '\n\n')
+    res.end()
+  } catch (e) {
+    console.error('local model failed', e.message)
+    res.writeHead(400).end('{}')
+  }
+})
+
+const quoted = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
+async function setup() {
+  local.listen(0, '127.0.0.1')
+  await once(local, 'listening')
+  const base = 'http://127.0.0.1:' + local.address().port
+  const proxy = 'http://127.0.0.1:1'
+  const env = {
+    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    HOME: home,
+    USERPROFILE: home,
+    CODEX_HOME: codex,
+    TMPDIR: temp,
+    XDG_CONFIG_HOME: home,
+    XDG_DATA_HOME: home,
+    XDG_CACHE_HOME: home,
+    LANG: 'en_US.UTF-8',
+    OPENAI_BASE_URL: base + '/v1',
+    HTTP_PROXY: proxy,
+    HTTPS_PROXY: proxy,
+    ALL_PROXY: proxy,
+    NO_PROXY: '127.0.0.1',
+    http_proxy: proxy,
+    https_proxy: proxy,
+    all_proxy: proxy,
+    no_proxy: '127.0.0.1',
+  }
+  Object.assign(process.env, env)
+  const config = [
+    'model_provider="testing"',
+    'model="gpt-5.2"',
+    'model_providers.testing.name="Offline fixture"',
+    'model_providers.testing.base_url="' + base + '/v1"',
+    'model_providers.testing.wire_api="responses"',
+    'model_providers.testing.requires_openai_auth=false',
+    'model_providers.testing.request_max_retries=0',
+    'model_providers.testing.stream_max_retries=0',
+    'model_providers.testing.supports_websockets=false',
+    'cli_auth_credentials_store="file"',
+    'mcp_oauth_credentials_store="file"',
+    'check_for_update_on_startup=false',
+    'analytics.enabled=false',
+    'web_search="disabled"',
+    'approval_policy="never"',
+    'sandbox_mode="read-only"',
+    'mcp_servers={}',
+    'project_doc_max_bytes=0',
+    'chatgpt_base_url="' + base + '"',
+  ]
+  // Enforce isolation even if the caller replaces its child environment.
+  const shell = [
+    '#!/bin/sh',
+    'set -eu',
+    'cd ' + quoted(cwd),
+    'exec /usr/bin/env -i ' +
+      Object.entries(env)
+        .map(([k, v]) => quoted(k + '=' + v))
+        .join(' ') +
+      ' ' +
+      quoted(cli) +
+      ' ' +
+      config.map((c) => '-c ' + quoted(c)).join(' ') +
+      ' "$@" 2>>' +
+      quoted(log),
+  ]
+  await writeFile(exe, shell.join('\n') + '\n', { mode: 0o700 })
+}
+
+async function rpcProcess(step) {
+  const disable = (
+    'goals sleep_tool browser_use_external shell_tool plugins browser_use apps computer_use ' +
+    'image_generation hooks memories multi_agent_v2 multi_agent view_image code_mode ' +
+    'skill_mcp_dependency_install remote_plugin in_app_browser shell_snapshot'
+  )
+    .split(' ')
+    .flatMap((name) => ['--disable', name])
+  const cp = spawn(exe, ['app-server', '--stdio', ...disable], {
+    cwd,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  const exit = once(cp, 'close')
+  const timer = setTimeout(() => cp.kill('SIGKILL'), 18000)
+  const lines = createInterface({ input: cp.stdout })[Symbol.asyncIterator]()
+  cp.stdin.on('error', () => {})
+  cp.stderr.on('data', () => {})
+  let sequence = 0
+  function send(packet) {
+    cp.stdin.write(JSON.stringify(packet) + '\n')
+  }
+  async function wait(until) {
+    for (;;) {
+      const line = await lines.next()
+      if (line.done) throw Error('CLI exited prematurely')
+      const packet = JSON.parse(line.value)
+      if (packet.method && packet.id != null)
+        throw Error('Unexpected app-server request ' + packet.method)
+      if (packet.method === 'error') console.error('TURN error', packet.params.error.message)
+      if (until(packet)) return packet
+    }
+  }
+  async function rpc(method, params) {
+    const id = ++sequence
+    send({ method, params, id })
+    const packet = await wait((p) => p.id === id)
+    if (packet.error) throw Error(method + ' ' + JSON.stringify(packet.error))
+    return packet.result
+  }
+  try {
+    await rpc('initialize', {
+      clientInfo: { name: 'xutu', title: '叙图离线测试', version: '1.9.0' },
+      capabilities: null,
+    })
+    send({ method: 'initialized', params: {} })
+    return await step(rpc, wait)
+  } finally {
+    clearTimeout(timer)
+    cp.stdin.end()
+    const stop = setTimeout(() => cp.kill('SIGKILL'), 900)
+    await exit
+    clearTimeout(stop)
+  }
+}
+
+const prompts = ['xutu-question-one', 'xutu-question-two']
+const expected = prompts.flatMap((content, i) => [
+  { role: 'user', content },
+  { role: 'assistant', content: replies[i] },
+])
+async function ask(id, question) {
+  return rpcProcess(async (rpc, wait) => {
+    const opts = { cwd, approvalPolicy: 'never', sandbox: 'read-only' }
+    const { thread } = id
+      ? await rpc('thread/resume', { ...opts, threadId: id, excludeTurns: true })
+      : await rpc('thread/start', { ...opts, ephemeral: false })
+    assert(!thread.ephemeral)
+    if (id) assert.equal(id, thread.id)
+    const { turn } = await rpc('turn/start', {
+      threadId: thread.id,
+      input: [{ type: 'text', text: question, text_elements: [] }],
+      approvalPolicy: 'never',
+      sandboxPolicy: { type: 'readOnly', networkAccess: false },
+    })
+    const result = await wait((p) => p.method === 'turn/completed' && p.params.turn.id === turn.id)
+    assert.equal(result.params.turn.status, 'completed', JSON.stringify(result.params.turn.error))
+    console.log(
+      'native RPC',
+      id ? 'thread/resume' : 'thread/start',
+      thread.historyMode,
+      thread.modelProvider,
+      result.params.turn.status,
+    )
+    return thread.id
+  })
+}
+async function read(id) {
+  return rpcProcess(async (rpc) => {
+    const page = await rpc('thread/list', {
+      limit: 50,
+      sortKey: 'updated_at',
+      archived: false,
+      currentAccountOnly: true,
+      includedThreadIds: [id],
+      useStateDbOnly: true,
+      sourceKinds: ['cli', 'vscode', 'appServer'],
+      modelProviders: [],
+    })
+    console.log('listed', page.data.length, 'fixture thread(s)')
+    const { thread } = await rpc('thread/read', { threadId: id, includeTurns: false })
+    assert.equal(thread.id, id)
+    const history = await rpc('thread/turns/list', {
+      threadId: id,
+      limit: 50,
+      sortDirection: 'asc',
+      itemsView: 'full',
+    })
+    const messages = []
+    for (const t of history.data)
+      for (const item of t.items) {
+        if (item.type === 'userMessage')
+          messages.push({ role: 'user', content: item.content.map((p) => p.text).join('') })
+        if (item.type === 'agentMessage') messages.push({ role: 'assistant', content: item.text })
+      }
+    return messages
+  })
+}
+function validateRequests() {
+  assert.deepEqual(calls.splice(0), [
+    { one: true, two: false, prior: false },
+    { one: true, two: true, prior: true },
+  ])
+}
+
+async function testRpc() {
+  const id = await ask(null, prompts[0])
+  assert.deepEqual(await read(id), expected.slice(0, 2))
+  assert.equal(await ask(id, prompts[1]), id)
+  assert.deepEqual(await read(id), expected)
+  validateRequests()
+  console.log(
+    'PASS live CLI via local SSE: durable thread, continuation, original context and independent read',
+  )
+}
+async function testLibrary() {
+  const { syncThread, listThreads, readThreads } = await import('../../codex-library.mjs')
+  assert.equal(typeof syncThread, 'function', 'syncThread export required')
+  const sync = async (options) =>
+    (await syncThread(exe, options, AbortSignal.timeout(24000))).thread
+  const first = await sync({ prompt: prompts[0] })
+  assert(first.id)
+  assert.equal(first.busy, false)
+  assert.deepEqual(first.messages, expected.slice(0, 2))
+  console.log('syncThread created', first.messages.length, 'messages')
+  const { id } = first
+  const listed = await listThreads(exe, {}, AbortSignal.timeout(24000))
+  assert(
+    listed.threads.some((t) => t.id === id),
+    'new local conversation should be visible in the agent picker',
+  )
+  assert.deepEqual((await sync({ id })).messages, first.messages)
+  const second = await sync({ id, expected: first.messages, prompt: prompts[1] })
+  assert.equal(second.id, id)
+  assert.equal(second.busy, false)
+  assert.deepEqual(second.messages, expected)
+  const readAgain = await sync({ id })
+  assert.equal(readAgain.id, id)
+  assert.deepEqual(readAgain.messages, expected)
+  const exported = await readThreads(exe, { ids: [id] }, AbortSignal.timeout(24000))
+  assert.deepEqual(exported.threads[0].messages, expected)
+  await assert.rejects(
+    sync({ id, expected: first.messages, prompt: 'obsolete view must not submit' }),
+    (e) => e.status === 409,
+  )
+  assert.deepEqual((await sync({ id })).messages, expected)
+  validateRequests()
+  console.log(
+    'PASS syncThread: 2 questions, 4 messages, same ID, independent reader, previous answer in follow-up',
+  )
+}
+async function testInterop() {
+  const { syncThread, watchThreads } = await import('../../codex-library.mjs')
+  const sync = async (options) =>
+    (await syncThread(exe, options, AbortSignal.timeout(24000))).thread
+  const externalId = await ask(null, prompts[0])
+  const imported = await sync({ id: externalId })
+  assert.deepEqual(imported.messages, expected.slice(0, 2))
+  await sync({ id: externalId, expected: imported.messages, prompt: prompts[1] })
+  assert.deepEqual(await read(externalId), expected)
+  validateRequests()
+  const local = await sync({ prompt: prompts[0] })
+  const watch = async () =>
+    (await watchThreads(exe, { ids: [local.id] }, AbortSignal.timeout(24000))).threads[0]
+  const before = await watch()
+  assert.equal(before.id, local.id)
+  await delay(1200) // The native timestamp is in whole seconds.
+  assert.equal(await ask(local.id, prompts[1]), local.id)
+  const after = await watch()
+  assert(after.updatedAt > before.updatedAt)
+  const current = await sync({ id: local.id })
+  assert.deepEqual(current.messages, expected)
+  validateRequests()
+  console.log(
+    'PASS two-way interop: raw native writer → syncThread → raw reader, syncThread → raw writer → watch → syncThread',
+  )
+}
+async function testUI() {
+  const { chromium } = await import('playwright-core')
+  const { createThreadmapServer } = await import('../../server.mjs')
+  const app = createThreadmapServer({ candidates: [exe] })
+  app.listen(0, '127.0.0.1')
+  await once(app, 'listening')
+  const base = 'http://127.0.0.1:' + app.address().port
+  let browser, page
+  try {
+    const status = await (await fetch(base + '/api/status')).json()
+    console.log('isolated CLI detected', status.codex)
+    browser = await chromium.launch({
+      executablePath: chromiumPath,
+      headless: true,
+      args: [
+        '--disable-background-networking',
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      ],
+    })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    await context.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(base + '/')
+        ? route.continue()
+        : route.abort(),
+    )
+    page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    page.on('pageerror', (e) => console.error('browser error', e.message))
+    page.on('response', async (r) => {
+      if (r.url().includes('/api/') && !r.ok())
+        console.error(
+          'API failed',
+          r.url(),
+          r.status(),
+          (await r.text().catch(() => '')).slice(0, 220),
+        )
+    })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const messages = page.locator('.drawer .message')
+    await page.goto(base)
+    await page.getByTitle('从项目起点新建会话', { exact: true }).click()
+    await button('在 Codex 新建并同步').click()
+    await page.getByLabel('消息内容', { exact: true }).fill(prompts[0])
+    await button('发送到 Codex').click()
+    await messages.filter({ hasText: replies[0] }).waitFor({ timeout: 18000 })
+    const link = page.locator('.thread-strip a[href^="codex://threads/"]')
+    const id = (await link.getAttribute('href')).split('/').at(-1)
+    assert(id)
+    const first = await read(id)
+    assert.equal(first.length, 2)
+    assert(first[0].content.includes(prompts[0]))
+    assert.equal(first[1].content, replies[0])
+    console.log('UI created a persistent thread, read by a separate CLI')
+    await delay(1150)
+    assert.equal(await ask(id, prompts[1]), id)
+    await button('立即同步').click()
+    await messages.filter({ hasText: replies[1] }).waitFor({ timeout: 14000 })
+    assert.equal(await messages.count(), 4)
+    assert.equal(await link.getAttribute('href'), 'codex://threads/' + id)
+    assert.deepEqual(await read(id), [...first, ...expected.slice(2)])
+    validateRequests()
+    console.log(
+      'PASS standalone UI → server → real native thread → independent CLI follow-up → same UI block',
+    )
+  } catch (error) {
+    if (page)
+      console.error(
+        (
+          await page
+            .locator('body')
+            .innerText()
+            .catch(() => '')
+        ).slice(-800),
+      )
+    throw error
+  } finally {
+    await browser?.close()
+    app.close()
+    app.closeAllConnections()
+  }
+}
+try {
+  await setup()
+  const mode = process.argv[2] || '--cross-only'
+  if (!['--ui-only', '--rpc-only', '--sync-only', '--cross-only'].includes(mode))
+    throw Error('Unknown test mode')
+  if (mode === '--ui-only') await testUI()
+  if (mode === '--rpc-only') await testRpc()
+  if (mode === '--sync-only') await testLibrary()
+  if (mode === '--cross-only') await testInterop()
+} catch (e) {
+  console.error(e)
+  console.log('loopback fixture count', calls.length)
+  console.error((await readFile(log, 'utf8').catch(() => '')).slice(-1000))
+  process.exitCode = 1
+} finally {
+  local.close()
+  local.closeAllConnections()
+  process.chdir('/')
+  await delay(950)
+  await rm(root, { recursive: true, force: true, maxRetries: 3 })
+}

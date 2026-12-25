@@ -32,7 +32,7 @@ const sample = {
 }
 
 // Serialized to a separate executable. It supports only the CLI probe,
-// a read-only JSONL fixture and a single plain text reply.
+// a synthetic persistent thread and a separate local-only reply.
 async function fixture(data) {
   const fs = await import('node:fs')
   const args = process.argv.slice(2)
@@ -46,6 +46,7 @@ async function fixture(data) {
       if (k === '--disable') console.log(args[i + 1], 'stable', false)
   } else if (args.includes('app-server') && args.includes('--stdio')) {
     const { createInterface } = await import('node:readline')
+    const home = (await import('node:path')).dirname(file)
     const first = {
       id: 'plan',
       name: data.selected,
@@ -61,17 +62,53 @@ async function fixture(data) {
       { type: 'commandExecution', aggregatedOutput: data.privateTool },
       { type: 'agentMessage', phase: 'final_answer', text: data.answer },
     ]
+    const native = () =>
+      fs.existsSync(file + '.native') ? JSON.parse(fs.readFileSync(file + '.native', 'utf8')) : []
+    const thread = () => ({
+      ...first,
+      updatedAt: first.updatedAt + native().length,
+      status: { type: 'idle' },
+      turns: [{ status: 'completed', itemsView: 'full', items: [...items, ...native()] }],
+    })
     for await (const line of createInterface({ input: process.stdin })) {
       const { id, method, params } = JSON.parse(line)
       const respond = (result) => console.log(JSON.stringify({ id, result }))
-      if (method === 'initialize') respond({ userAgent: 'xutu-fixture' })
+      if (method === 'initialize') respond({ userAgent: 'xutu-fixture', codexHome: home })
       else if (method === 'initialized') continue
-      else if (method === 'thread/list') respond({ data: [first, second], nextCursor: null })
-      else if (method === 'thread/read') {
+      else if (method === 'thread/list')
+        respond({ data: [{ ...first, updatedAt: thread().updatedAt }, second], nextCursor: null })
+      else if (method === 'config/read') respond({ config: { mcp_servers: {} } })
+      else if (method === 'thread/resume') {
+        if (params.threadId !== first.id) process.exit(4)
+        respond({
+          thread: thread(),
+          approvalPolicy: 'never',
+          sandbox: { type: 'readOnly', networkAccess: false },
+        })
+      } else if (method === 'turn/start') {
+        if (params.threadId !== first.id) process.exit(5)
+        const question = params.input[0].text
+        fs.writeFileSync(file + '.turn', question, { flag: 'wx' })
+        fs.writeFileSync(
+          file + '.native',
+          JSON.stringify([
+            ...native(),
+            user(question),
+            { type: 'agentMessage', phase: 'final_answer', text: data.reply },
+          ]),
+        )
+        respond({ turn: { id: 'turn-1', status: 'inProgress' } })
+        console.log(
+          JSON.stringify({
+            method: 'turn/completed',
+            params: { threadId: first.id, turn: { id: 'turn-1', status: 'completed' } },
+          }),
+        )
+      } else if (method === 'thread/read') {
         fs.appendFileSync(file + '.reads', params.threadId + '\n')
         const row = params.threadId === first.id ? first : second
         const turn = { itemsView: 'full', items: row === first ? items : [user(data.unrelated)] }
-        respond({ thread: { ...row, turns: [turn] } })
+        respond({ thread: row === first ? thread() : { ...row, turns: [turn] } })
       } else process.exit(2)
     }
   } else if (args.includes('exec') && args.includes('--output-last-message')) {
@@ -187,6 +224,13 @@ try {
     await button(frame, '返回画布').click()
   }
   console.log('→ Explicitly select one excerpt and append only that text to its existing card')
+  await openCard('动线设计')
+  const webQuestion = '志愿者排班需要考虑哪些区域？'
+  await frame.getByLabel('消息内容', { exact: true }).fill(webQuestion)
+  await button(frame, '预览 ChatGPT 草稿').click()
+  await sheet.locator('textarea').waitFor()
+  assert((await sheet.locator('textarea').inputValue()).includes(webQuestion))
+  await sheet.getByTitle('关闭', { exact: true }).click()
   await title('返回 ChatGPT').click()
   await page.locator('[data-xutu-launcher]').click({ trial: true })
   const worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'))
@@ -200,10 +244,15 @@ try {
   }, excerpt)
   await sheet.getByText('摘录文字', { exact: true }).waitFor()
   assert.equal(await sheet.locator('textarea').inputValue(), excerpt)
+  const paired = sheet.getByRole('checkbox', { name: /我已发送过这个问题/ })
+  assert(!(await paired.isChecked()))
+  await paired.check()
   await screen('excerpt')
   await add()
   await openCard('动线设计')
-  await frame.locator('.drawer .history').getByText(excerpt, { exact: true }).waitFor()
+  await frame.locator('.drawer .history .assistant').getByText(excerpt, { exact: true }).waitFor()
+  await frame.locator('.drawer .history .user').getByText(webQuestion, { exact: true }).waitFor()
+  assert.equal(await frame.getByLabel('消息内容', { exact: true }).inputValue(), '')
   await button(frame, '返回画布').click()
   console.log('→ Review the local authorization and choose a single Codex thread')
   await title('导入项目').click()
@@ -225,27 +274,79 @@ try {
   await screen('codex-threads')
   await add()
   await openCard(sample.selected)
-  assert.equal((await readFile(fake + '.reads', 'utf8')).trim(), 'plan')
+  assert.deepEqual(
+    [...new Set((await readFile(fake + '.reads', 'utf8')).trim().split('\n'))],
+    ['plan'],
+  )
   assert.equal(await frame.getByText(sample.sibling, { exact: true }).count(), 0)
   const conversation = frame.locator('.drawer .history')
   await conversation.getByText(sample.prior, { exact: true }).waitFor()
   await conversation.getByText(sample.answer, { exact: true }).waitFor()
   const composer = frame.getByLabel('消息内容', { exact: true })
-  console.log('→ Ask within the block and verify the CLI receives exactly its visible history')
+  console.log('→ Continue in place, without resending native history')
+  await frame.locator('.thread-title').filter({ hasText: '已同步' }).waitFor()
+  assert.equal(
+    await frame.getByRole('link', { name: '打开原会话' }).getAttribute('href'),
+    'codex://threads/plan',
+  )
   await composer.fill(sample.question)
   await screen('question')
-  await button(frame.locator('.composer'), '提问').click()
+  await button(frame.locator('.composer'), '发送到 Codex').click()
   await conversation.getByText(sample.reply, { exact: true }).waitFor()
   assert.equal(await composer.inputValue(), '')
   assert.equal(await page.locator('#prompt-textarea').inputValue(), '')
   await screen('answer')
-  const prompt = await readFile(fake + '.prompt', 'utf8')
-  const messages = JSON.parse(prompt.slice(prompt.indexOf('[{"role":')))
-  assert.deepEqual(messages.slice(-3), [
-    { role: 'user', content: sample.prior },
-    { role: 'assistant', content: sample.answer },
-    { role: 'user', content: sample.question },
-  ])
+  const prompt = await readFile(fake + '.turn', 'utf8')
+  assert(prompt.startsWith(sample.question))
+  assert(prompt.includes('社区书展'))
+  assert(!prompt.includes(sample.prior) && !prompt.includes(sample.answer))
+  await assert.rejects(readFile(fake + '.prompt'), { code: 'ENOENT' })
+  const otherQuestion = '我刚在 Codex 增加了晚班，情况有什么变化？'
+  const otherAnswer = '如果每班仍是三人，三班需要九人次。'
+  const earlier = JSON.parse(await readFile(fake + '.native', 'utf8'))
+  const draft = '下一个想问的问题'
+  await composer.fill(draft)
+  console.log('→ Simulate new answers arriving in the original Codex thread and refocus the canvas')
+  await writeFile(
+    fake + '.native',
+    JSON.stringify([
+      ...earlier,
+      { type: 'userMessage', content: [{ type: 'text', text: otherQuestion }] },
+      { type: 'agentMessage', phase: 'final_answer', text: otherAnswer },
+    ]),
+  )
+  await other.bringToFront()
+  await page.bringToFront()
+  await conversation.getByText(otherAnswer, { exact: true }).waitFor({ timeout: 20500 })
+  assert.equal(await composer.inputValue(), draft)
+  await button(frame.locator('.thread-strip'), '立即同步').click()
+  await frame.locator('.thread-title').filter({ hasText: '已同步' }).waitFor()
+  assert.equal(await conversation.locator('.message').count(), 6)
+  await screen('native-sync')
+  console.log('→ Pause sync and ask a local-only question')
+  await button(frame.locator('.thread-strip'), '暂停同步').click()
+  await button(frame.locator('.composer'), '提问').click()
+  await conversation.getByText(sample.reply, { exact: true }).nth(1).waitFor()
+  const localPrompt = await readFile(fake + '.prompt', 'utf8')
+  assert(localPrompt.includes(draft) && localPrompt.includes(otherQuestion))
+  assert.equal(JSON.parse(await readFile(fake + '.native', 'utf8')).length, 4)
+  await button(frame.locator('.thread-strip'), '同步原会话').click()
+  await frame.locator('.thread-warning').filter({ hasText: '历史不同' }).waitFor()
+  assert.equal(await conversation.locator('.message').count(), 8)
+  await button(frame, '保留本块，另建同步块').click()
+  await frame.locator('.thread-title').filter({ hasText: '已同步' }).waitFor()
+  assert.equal(await conversation.locator('.message').count(), 6)
+  console.log('→ Bind an existing empty card without replacing edits or sending a new message')
+  await button(frame.locator('.nav-menu'), '新会话').click()
+  await button(frame, '绑定已有会话').click()
+  await sheet.getByRole('checkbox', { name: sample.sibling }).check()
+  await button(sheet, '绑定到此块').click()
+  await frame.locator('.thread-title').filter({ hasText: '已同步' }).waitFor()
+  await conversation.getByText(sample.unrelated, { exact: true }).waitFor()
+  assert.equal(
+    await frame.getByRole('link', { name: '打开原会话' }).getAttribute('href'),
+    'codex://threads/materials',
+  )
   for (const hidden of [
     excerpt,
     sample.privateTool,
@@ -258,7 +359,7 @@ try {
   }
   assert.deepEqual(issues, [])
   console.log(
-    'PASS: browser tab selection, local pairing, limited Codex import, in-block question and answer',
+    'PASS: browser selection, pairing, native thread send, automatic reply sync, dedup, draft, pause and conflict',
   )
 } catch (error) {
   console.error('Unexpected network or browser errors', issues)

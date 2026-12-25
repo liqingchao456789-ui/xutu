@@ -2,6 +2,7 @@ import { closeInline, connectInline, inline } from './inline'
 import { create } from 'zustand'
 import { App as McpApp } from '@modelcontextprotocol/ext-apps'
 import type { ChatNodeData } from './types/flow'
+import { atOriginalChat, matchingChatTab, originalChatUrl, type ChatTab } from './utils/chatTarget'
 
 export const widget = import.meta.env.MODE === 'widget'
 export const extension = import.meta.env.MODE === 'extension'
@@ -19,7 +20,12 @@ type BrowserApi = {
       ) => void
     }
   }
-  tabs: { update(id: number, change: { active: true }): Promise<{ windowId: number }> }
+  extension?: { inIncognitoContext?: boolean }
+  tabs: {
+    query(filter: { url: string; currentWindow?: true; active?: true }): Promise<ChatTab[]>
+    create(options: { url: string }): Promise<unknown>
+    update(id: number, change: { active: true }): Promise<{ windowId: number }>
+  }
   windows: { update(id: number, change: { focused: true }): Promise<unknown> }
 }
 function chromeApi() {
@@ -70,7 +76,7 @@ export function initializeHost() {
   }
   if (!widget || window.parent === window) return
   const host = new McpApp(
-    { name: 'xutu', version: '1.8.0' },
+    { name: 'xutu', version: '1.9.0' },
     { availableDisplayModes: ['fullscreen', 'inline'] },
     { autoResize: false },
   )
@@ -138,14 +144,38 @@ export async function saveHostFile(name: string, text: string, mimeType: string)
   if (r.isError) throw new Error('宿主未保存文件。')
   return true
 }
+// Only an explicit "打开原会话" action may focus another tab. This path never
+// transfers text or tries to locate an input in a different page.
+async function focusOriginal(api: BrowserApi, id: string, url: string) {
+  const filter = { url: 'https://chatgpt.com/*' }
+  const incognito = !!api.extension?.inIncognitoContext
+  if (inline && atOriginalChat(id, currentProject())) {
+    const active = await api.tabs.query({ ...filter, currentWindow: true, active: true })
+    if (matchingChatTab(active, id, incognito)) return closeInline()
+  }
+  const match = matchingChatTab(await api.tabs.query(filter), id, incognito)
+  if (match) {
+    try {
+      const tab = await api.tabs.update(match, { active: true })
+      await api.windows.update(tab.windowId, { focused: true })
+      return
+    } catch {
+      // The tab may have closed since the query. Open the canonical URL.
+    }
+  }
+  await api.tabs.create({ url })
+}
+
 export function originalChat(conversationId?: string) {
-  if (!conversationId || !/^[a-zA-Z0-9_-]{1,256}$/.test(conversationId)) return
-  const url = 'https://chatgpt.com/c/' + conversationId
+  const url = originalChatUrl(conversationId)
+  if (!url || !conversationId) return
   if (widget) {
     if (!app?.getHostCapabilities()?.openLinks) return Promise.reject()
     return app.openLink({ url }).then((r) => {
       if (r.isError) throw Error()
     })
   }
+  const api = extension && chromeApi()
+  if (api && typeof api.tabs?.query === 'function') return focusOriginal(api, conversationId, url)
   window.open(url, '_blank', 'noopener,noreferrer')
 }

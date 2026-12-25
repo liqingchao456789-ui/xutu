@@ -1,4 +1,5 @@
 import { useExcerpt } from './inline'
+import { nativeMode, nativePrompt } from './nativeThreads'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantLink } from './assistantLink'
 import { useState, useRef, useEffect } from 'react'
@@ -304,6 +305,32 @@ function Preview({ id }: { id: string }) {
   const provider = useModel((s) => s.config.provider)
   const result = resolveContext({ nodes, edges, conversations }, id)
   const sources = result.sources.filter((s) => s.content.trim())
+  const mode = nativeMode(nodes.find((n) => n.id === id))
+  if (mode)
+    return (
+      <div className="stack">
+        <div className="muted">
+          {mode === 'live'
+            ? 'Codex 会沿用原会话的历史。本轮只会追加以下问题和引用。'
+            : '将新建 Codex 会话，画布上已有的文字会作为参考附在第一问里。'}
+          发送后，调整连线不会撤回已经保存的引用内容。
+        </div>
+        <div className="prompt">
+          <section>
+            <b>发送到 Codex · {sources.length} 个上游来源</b>
+            <pre>
+              {nativePrompt({ nodes, edges, conversations }, id, draft || '（尚未输入问题）')}
+            </pre>
+          </section>
+        </div>
+        <div className="actions">
+          <button onClick={() => dialog('sources', id)}>管理来源</button>
+          <button className="primary" onClick={close}>
+            关闭
+          </button>
+        </div>
+      </div>
+    )
   const messages = result.messages
   if (draft) messages.push({ role: 'user', content: draft })
   return (
@@ -532,7 +559,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.8 · 基于{' '}
+        叙图 1.9 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}
@@ -568,7 +595,7 @@ export function Dialogs() {
     model: '模型设置',
     edge: '上下文继承',
     sources: '接到前面',
-    import: widget ? '导入对话或项目' : '添加已有会话',
+    import: item === 'bind' ? '绑定已有会话' : widget ? '导入对话或项目' : '添加已有会话',
     preview: '上下文预览',
     delete: isMemory(nodeById(item)) ? '删除记忆' : '删除会话',
     delProject: '删除项目',

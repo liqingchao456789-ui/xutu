@@ -1,4 +1,6 @@
 import { assistantLink, connectAssistant } from './assistantLink'
+import { nativeMode, nativeState, referenceDivider } from './nativeThreads'
+import { ThreadBar } from './ThreadBar'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -39,10 +41,14 @@ export function Drawer({ id }: { id: string }) {
   const draft = drafts[id] || ''
   const { config, busy, controller, codex } = useModel()
   const link = assistantLink()
-  const needsLink = extension && !link.online && config.provider !== 'notes'
+  const mode = nativeMode(n)
+  const sync = nativeState((s) => s.rows[id])
+  const [localWeb, setLocalWeb] = useState(false)
   const originalId =
     n.data.external?.provider === 'chatgpt' ? n.data.external.conversationId : undefined
-  const notes = config.provider === 'notes'
+  const web = extension && !!originalId && !localWeb
+  const needsLink = extension && !web && !link.online && (!!mode || config.provider !== 'notes')
+  const notes = !web && !mode && config.provider === 'notes'
   const [error, setError] = useState('')
   const [expanded, expand] = useState(false)
   const body = useRef<HTMLDivElement>(null)
@@ -65,16 +71,22 @@ export function Drawer({ id }: { id: string }) {
   async function send() {
     const text = draft.trim()
     if (!text || busy) return
+    if (web) {
+      dialog('handoff', id)
+      return
+    }
     if (needsLink) {
       void connectAssistant()
       return
     }
-    if (extension && config.provider === 'codex' && !link.codex) {
+    if (mode && (sync?.locked || sync?.conflict)) return
+    if (extension && (mode || config.provider === 'codex') && !link.codex) {
       dialog('model')
       return
     }
     if (
       extension &&
+      !mode &&
       config.provider === 'compatible' &&
       !config.apiKey &&
       config.endpoint.startsWith('https://api.openai.com')
@@ -85,10 +97,13 @@ export function Drawer({ id }: { id: string }) {
     setError('')
     try {
       await submit(id, text)
-      show((s) => ({ drafts: { ...s.drafts, [id]: '' }, message: '' }))
+      show((s) => ({
+        drafts: { ...s.drafts, [id]: s.drafts[id] === draft ? '' : s.drafts[id] },
+        message: '',
+      }))
       input.current?.focus()
     } catch (e) {
-      setError((e as Error).message)
+      if (!mode || !nativeState.getState().rows[id]?.error) setError((e as Error).message)
     }
   }
   return (
@@ -119,13 +134,14 @@ export function Drawer({ id }: { id: string }) {
         </button>
       </div>
       <SplitNotice id={id} />
+      {!widget && !originalId && <ThreadBar node={n} empty={!messages.length} />}
       {originalId && (
         <div className="linked-thread">
           <span>
             {n.data.external?.importedCount === 0
               ? '已关联 ChatGPT，仅使用画布中的文字。'
               : '已关联 ChatGPT。'}{' '}
-            在这里提问会继续本地副本。
+            {web ? '确认草稿后在原页发送，右键摘录回复回到此块。' : '本地问答单独保存。'}
           </span>
           <button
             onClick={() =>
@@ -147,7 +163,10 @@ export function Drawer({ id }: { id: string }) {
             <CirclePlus size={15} />
             管理
           </button>
-          <button onClick={() => dialog('preview', id)} title="预览实际发送的上下文">
+          <button
+            onClick={() => dialog(web ? 'handoff' : 'preview', id)}
+            title="预览实际发送的上下文"
+          >
             <FileSearch size={15} />
             预览
           </button>
@@ -214,7 +233,19 @@ export function Drawer({ id }: { id: string }) {
                   : m.triggeredBy || 'AI'}
             </div>
             {m.role === 'user' ? (
-              <div className="bubble">{m.content}</div>
+              <div className="bubble">
+                {m.content.includes(referenceDivider) && m.triggeredBy === 'Codex' ? (
+                  <>
+                    {m.content.slice(0, m.content.lastIndexOf(referenceDivider))}
+                    <details className="thread-quote">
+                      <summary>已附加的叙图引用资料</summary>
+                      {m.content.slice(m.content.lastIndexOf(referenceDivider) + 2)}
+                    </details>
+                  </>
+                ) : (
+                  m.content
+                )}
+              </div>
             ) : (
               <div className="prose">
                 <Markdown
@@ -240,12 +271,20 @@ export function Drawer({ id }: { id: string }) {
         {busy === id && (
           <div className="generating">
             <LoaderCircle className="spin" size={17} />
-            等待 {label(config)} 回复…
+            等待 {mode ? 'Codex' : label(config)} 回复…
           </div>
         )}
       </div>
       <div className="composer-wrap">
         {error && <div className="error">{error}</div>}
+        {mode && !needsLink && (
+          <div className="thread-note">
+            {mode === 'start'
+              ? '首次发送会新建原生会话，已有文字作为参考。'
+              : '问题会写入 Codex 原会话。'}
+            {sources.length > 0 && '会附上当前启用的上游内容。'}使用 Codex 额度。
+          </div>
+        )}
         {needsLink && (
           <div className="link-hint-row">
             <span>
@@ -290,13 +329,27 @@ export function Drawer({ id }: { id: string }) {
             placeholder={
               widget
                 ? '记一条笔记，内容只留在画布中…'
-                : notes
-                  ? '记录一条笔记，或切换到 AI 提问…'
-                  : '向当前对话提问，自动带上已启用的上游…'
+                : web
+                  ? '写下问题，按 Enter 预览原会话草稿…'
+                  : mode
+                    ? '继续在 Codex 中提问…'
+                    : notes
+                      ? '记录一条笔记，或切换到 AI 提问…'
+                      : '向当前对话提问，自动带上已启用的上游…'
             }
           />
           <div className="composer-bar">
-            {!widget && (
+            {mode && (
+              <button title="预览发送到 Codex 的内容" onClick={() => dialog('preview', id)}>
+                Codex · {mode === 'start' ? '新会话' : '原会话'}
+              </button>
+            )}
+            {extension && originalId && (
+              <button onClick={() => setLocalWeb(!localWeb)} disabled={!!busy}>
+                {web ? '切换到本地问答' : '回到原会话模式'}
+              </button>
+            )}
+            {!widget && !mode && !web && (
               <button title="模型设置" disabled={!!busy} onClick={() => dialog('model')}>
                 {notes ? '本地笔记 · 切换模型' : label(config)}
                 <ChevronDown size={14} />
@@ -314,7 +367,9 @@ export function Drawer({ id }: { id: string }) {
                 用 Codex 提问
               </button>
             )}
-            {plugin && <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>}
+            {plugin && !web && !mode && (
+              <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>
+            )}
             {busy === id ? (
               <button className="primary icon" title="停止生成" onClick={() => controller?.abort()}>
                 <Square size={16} />
@@ -322,10 +377,25 @@ export function Drawer({ id }: { id: string }) {
             ) : (
               <button
                 className="primary"
-                disabled={!draft.trim() || !!busy || (needsLink && link.busy)}
+                disabled={
+                  !draft.trim() ||
+                  !!busy ||
+                  (needsLink && link.busy) ||
+                  (!!mode && !!(sync?.conflict || sync?.locked))
+                }
                 onClick={send}
               >
-                {notes ? '记录' : needsLink ? '连接后提问' : extension ? '提问' : '发送'}
+                {web
+                  ? '预览 ChatGPT 草稿'
+                  : needsLink
+                    ? '连接后提问'
+                    : mode
+                      ? '发送到 Codex'
+                      : notes
+                        ? '记录'
+                        : extension
+                          ? '提问'
+                          : '发送'}
                 <ArrowUp size={16} />
               </button>
             )}

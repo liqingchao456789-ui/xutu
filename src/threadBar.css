@@ -1,0 +1,91 @@
+.thread-strip {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.thread-tools,
+.thread-warning,
+.thread-title,
+.thread-tools a,
+.sync-choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.thread-tools,
+.thread-warning {
+  flex-wrap: wrap;
+}
+.thread-title {
+  margin-right: auto;
+}
+.thread-title b {
+  font-weight: 550;
+  color: var(--ink);
+}
+.thread-title i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #429364;
+}
+.thread-title i.offline {
+  background: var(--muted);
+}
+.thread-tools button,
+.thread-warning button,
+.thread-tools a {
+  font-size: 12px;
+  color: var(--ink);
+  padding: 5px 7px;
+  border-radius: 6px;
+  text-decoration: none;
+  gap: 4px;
+}
+.thread-tools a:hover {
+  background: var(--hover);
+}
+.thread-warning {
+  color: var(--ink);
+  padding: 4px 0;
+}
+.thread-warning button {
+  text-decoration: underline;
+}
+.sync-choice {
+  font-size: 13px;
+  cursor: pointer;
+}
+.sync-choice input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.thread-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.thread-note button {
+  font-size: 12px;
+  color: var(--accent);
+}
+.thread-quote {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 12px;
+  opacity: 0.84;
+}
+.thread-quote summary {
+  cursor: pointer;
+  padding-top: 5px;
+  user-select: none;
+}
+.card-title .origin-mark {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0;
+}

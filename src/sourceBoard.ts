@@ -19,6 +19,9 @@ export type AgentTranscript = AgentThread & { messages: Pick<ChatMessage, 'role'
 
 export type SourceItem = WebItem & {
   provider: 'chatgpt' | 'codex'
+  sync?: boolean
+  excerptRole?: 'assistant' | 'user'
+  pairedQuestion?: string
   projectTitle?: string
   messages?: ChatMessage[]
 }
@@ -28,8 +31,9 @@ export const webItems = (items: WebItem[]): SourceItem[] =>
     provider: 'chatgpt',
     projectTitle: items.find((p) => p.projectId === item.projectId && !p.conversationId)?.title,
   }))
-export const agentItems = (items: AgentTranscript[]): SourceItem[] =>
+export const agentItems = (items: AgentTranscript[], sync = true): SourceItem[] =>
   items.map((item) => ({
+    sync,
     title: item.title,
     provider: 'codex',
     projectId: item.projectId,
@@ -45,6 +49,37 @@ export const agentItems = (items: AgentTranscript[]): SourceItem[] =>
         triggeredBy: 'Codex',
       })),
   }))
+
+function webMessages(item: SourceItem, prior: ChatMessage[] = []): ChatMessage[] {
+  const content = item.text?.trim()
+  if (!content) return []
+  const role = item.excerptRole ?? 'user'
+  const question = role === 'assistant' ? item.pairedQuestion?.trim() : ''
+  const last = prior.at(-1)
+  if (
+    question
+      ? last?.role === role && last.content === content && prior.at(-2)?.content === question
+      : prior.some((m) => m.role === role && m.content === content)
+  )
+    return []
+  const result: ChatMessage[] = []
+  if (question && !(last?.content === question && last.role === 'user'))
+    result.push({
+      id: nanoid(),
+      timestamp: Date.now(),
+      role: 'user',
+      content: question,
+      triggeredBy: '网页提问',
+    })
+  result.push({
+    id: nanoid(),
+    timestamp: Date.now(),
+    role,
+    content,
+    triggeredBy: role === 'assistant' ? 'ChatGPT · 摘录' : '网页摘录',
+  })
+  return result
+}
 
 // Group by verified source IDs only. A conversation with no project goes to the
 // explicitly chosen target or the current canvas project, never by title.
@@ -129,26 +164,13 @@ export function addSources(items: SourceItem[], target: string) {
       const row = original.conversations[existing.id]
       nodeId ||= existing.id
       if (provider === 'chatgpt') {
-        const text = item.text?.trim()
-        // A user-selected excerpt is local, independent of automated history updates.
-        if (text && row && !row.messages.some((m) => m.content === text)) {
+        const extra = webMessages(item, row?.messages)
+        if (row && extra.length) {
           loadBoard({
             ...original,
             conversations: {
               ...original.conversations,
-              [existing.id]: {
-                ...row,
-                messages: [
-                  ...row.messages,
-                  {
-                    id: nanoid(),
-                    timestamp: Date.now(),
-                    role: 'user',
-                    content: text,
-                    triggeredBy: '网页摘录',
-                  },
-                ],
-              },
+              [existing.id]: { ...row, messages: [...row.messages, ...extra] },
             },
           })
           updated++
@@ -156,19 +178,7 @@ export function addSources(items: SourceItem[], target: string) {
         continue
       }
     }
-    const messages: ChatMessage[] =
-      item.messages ??
-      (item.text
-        ? [
-            {
-              id: nanoid(),
-              timestamp: Date.now(),
-              role: 'user',
-              content: item.text,
-              triggeredBy: '网页摘录',
-            },
-          ]
-        : [])
+    const messages = item.messages ?? webMessages(item)
     const entry: ImportedChat = {
       title: item.title,
       external: {
@@ -189,6 +199,23 @@ export function addSources(items: SourceItem[], target: string) {
       nodeId ||= id
       added++
     } else skipped++
+    if (provider === 'codex' && item.sync && !plan.conflicts) {
+      const board = readBoard()
+      const linked = board.nodes.find(
+        (n) =>
+          owner(n) === dest &&
+          n.data.external?.provider === 'codex' &&
+          n.data.external.conversationId === conversationId,
+      )
+      if (linked && linked.data.codexSync !== 'live') {
+        loadBoard({
+          ...board,
+          nodes: board.nodes.map((n) =>
+            n === linked ? { ...n, data: { ...n.data, codexSync: 'live' } } : n,
+          ),
+        })
+      }
+    }
   }
   for (const id of created) arrange(id)
   if (focus) {
@@ -196,4 +223,56 @@ export function addSources(items: SourceItem[], target: string) {
     setMapFold(focus, false)
   }
   return { focus, nodeId, projects: created.size, added, updated, skipped }
+}
+
+// Bind in place. Never replace messages or move the user's existing edges.
+export function bindEmpty(id: string, item: SourceItem) {
+  const board = readBoard()
+  const current = board.nodes.find((n) => n.id === id)
+  if (
+    !current ||
+    isRoot(current) ||
+    current.data.memory ||
+    current.data.external?.conversationId ||
+    !board.conversations[id] ||
+    board.conversations[id].messages.length ||
+    !item.conversationId
+  )
+    throw Error('只能为未绑定的空白对话块选择一段会话。')
+  const messages: ChatMessage[] =
+    item.messages ??
+    (item.text?.trim()
+      ? [
+          {
+            id: nanoid(),
+            role: 'user',
+            content: item.text.trim(),
+            timestamp: Date.now(),
+            triggeredBy: '网页摘录',
+          },
+        ]
+      : [])
+  loadBoard({
+    ...board,
+    nodes: board.nodes.map((n) =>
+      n.id !== id
+        ? n
+        : {
+            ...n,
+            data: {
+              ...n.data,
+              topic: n.data.topic === '新会话' ? item.title : n.data.topic,
+              external: {
+                provider: item.provider,
+                conversationId: item.conversationId,
+                projectId: item.projectId,
+                importedCount: item.provider === 'codex' ? messages.length : 0,
+              },
+              codexSync: item.provider === 'codex' ? 'live' : undefined,
+              codexPrefix: undefined,
+            },
+          },
+    ),
+    conversations: { ...board.conversations, [id]: { ...board.conversations[id], messages } },
+  })
 }

@@ -1,10 +1,19 @@
 import { inline, fillInlineDraft } from './inline'
 import { useMemo, useRef, useState } from 'react'
 import { Bookmark, Copy, Download, MessageSquareText, Paperclip } from 'lucide-react'
-import { attachContext, useHost, saveHostFile, widget, originalChat, returnToChat } from './host'
+import {
+  attachContext,
+  currentProject,
+  useHost,
+  saveHostFile,
+  widget,
+  originalChat,
+  returnToChat,
+} from './host'
 import { readBoard } from './project'
 import { dbState } from './storage'
 import { handoffText, type HandoffScope } from './utils/handoff'
+import { atOriginalChat, originalChatUrl } from './utils/chatTarget'
 import { isRoot, owner, projectRoot } from './utils/projectGraph'
 import { dialog, names, see } from './view'
 import './handoff.css'
@@ -19,16 +28,18 @@ export function Handoff({ id }: { id: string }) {
   const current = node && !isRoot(node) ? node : undefined
   const pid = node ? owner(node) : dbState.getState().id
   const root = projectRoot(board.nodes, pid)
-  const atOriginal =
-    inline &&
-    current?.data.external?.provider === 'chatgpt' &&
-    !!source?.conversationId &&
-    source.conversationId === current?.data.external?.conversationId
+  const originalId =
+    !current?.data.memory && current?.data.external?.provider === 'chatgpt'
+      ? current.data.external.conversationId
+      : undefined
+  const originalUrl = originalChatUrl(originalId)
+  const atOriginal = inline && !!originalId && atOriginalChat(originalId, source)
+  const allowFill = inline && (!originalId || atOriginal)
+  const allowAttach = canAttach && !originalId
   const [mode, setMode] = useState<Mode>(() => {
     if (!current) return 'project'
     if (current.data.memory) return 'local'
-    if (atOriginal && handoffText(board, { mode: 'upstream', id })) return 'upstream'
-    return 'context'
+    return originalId ? 'upstream' : 'context'
   })
   const [ids, setIds] = useState(new Set<string>())
   const [query, setQuery] = useState('')
@@ -42,7 +53,9 @@ export function Handoff({ id }: { id: string }) {
   const matches = candidates.filter((n) =>
     n.data.topic.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   )
-  const [question] = useState(() => (inline && see().active === id ? see().drafts[id]?.trim() : ''))
+  const [question] = useState(() =>
+    originalId || (inline && see().active === id) ? see().drafts[id]?.trim() : '',
+  )
   const [includeQuestion, setIncludeQuestion] = useState(!!question)
   const context = useMemo(
     () => handoffText(board, mode === 'project' ? { mode, projectId: pid, ids } : { mode, id }),
@@ -54,6 +67,12 @@ export function Handoff({ id }: { id: string }) {
       : context
   const disabled = pending || !text
   async function fill() {
+    // Recheck immediately before the transfer. The isolated content script
+    // also checks the live page path before touching the composer.
+    if (!allowFill || (originalId && !atOriginalChat(originalId, currentProject()))) {
+      setStatus('当前页已切换，请复制预览并打开原会话。')
+      return
+    }
     setPending(true)
     setStatus('正在填入草稿…')
     try {
@@ -75,7 +94,7 @@ export function Handoff({ id }: { id: string }) {
     setPending(true)
     try {
       await navigator.clipboard.writeText(text)
-      setStatus('已复制。可粘贴到目标项目中的对话。')
+      setStatus(originalId ? '已复制。请在原会话中粘贴。' : '已复制。可粘贴到目标项目中的对话。')
     } catch {
       fallback('此处无法写入剪贴板。已选中预览文字，请手动复制。')
     } finally {
@@ -120,10 +139,21 @@ export function Handoff({ id }: { id: string }) {
 
   return (
     <div className="stack handoff">
+      {originalId && (
+        <div className="handoff-target">
+          <div className="handoff-line">
+            <b>
+              目标 · ChatGPT 原会话「<bdi>{names(id)}</bdi>」
+            </b>
+            <small>{atOriginal ? '当前页已匹配' : '当前页未匹配'}</small>
+          </div>
+          <small dir="ltr">{originalUrl || '原会话链接无效，请在 ChatGPT 中手动确认目标。'}</small>
+        </div>
+      )}
       {current && (
         <div className="modes" role="group" aria-label="交接范围">
           {(['upstream', 'context', 'local', 'project'] as const).map((key) => {
-            if (key === 'upstream' && (!inline || current.data.memory)) return null
+            if (key === 'upstream' && ((!inline && !originalId) || current.data.memory)) return null
             if (current.data.memory && key === 'context') return null
             return (
               <button
@@ -232,14 +262,18 @@ export function Handoff({ id }: { id: string }) {
           rows={8}
           value={text}
           placeholder={
-            mode === 'project' && !ids.size ? '请勾选要带走的对话或记忆。' : '暂无可交接的文字。'
+            mode === 'project' && !ids.size
+              ? '请勾选要带走的对话或记忆。'
+              : mode === 'upstream'
+                ? '暂无上游内容。可在对话块中输入问题，或切换交接范围。'
+                : '暂无可交接的文字。'
           }
         />
       </div>
-      {!inline && (
+      {!inline && !originalId && (
         <small>请核对预览中的敏感内容。这份文字仅供目标对话参考，不会重建原会话和连线。</small>
       )}
-      {inline && (
+      {allowFill && (
         <small className="handoff-destination">
           {source?.conversationId
             ? atOriginal
@@ -249,7 +283,7 @@ export function Handoff({ id }: { id: string }) {
           只填入空白草稿，不会自动发送。
         </small>
       )}
-      {tab > 0 && (
+      {tab > 0 && !originalId && (
         <button
           type="button"
           className="soft"
@@ -260,21 +294,11 @@ export function Handoff({ id }: { id: string }) {
           返回 ChatGPT 标签页
         </button>
       )}
-      {!atOriginal &&
-        current?.data.external?.provider === 'chatgpt' &&
-        current.data.external.conversationId && (
-          <button
-            type="button"
-            className="soft"
-            onClick={() => {
-              originalChat(current.data.external?.conversationId)?.catch(() =>
-                setStatus('未能打开原链接，请在 ChatGPT 中搜索这段对话。'),
-              )
-            }}
-          >
-            打开原会话
-          </button>
-        )}
+      {originalId && !atOriginal && (
+        <small className="handoff-destination">
+          此处无法确认原会话，不会填入当前页。请先复制文本，再打开原会话粘贴。
+        </small>
+      )}
       {status && (
         <div className="handoff-status" role="status">
           {status}
@@ -288,19 +312,33 @@ export function Handoff({ id }: { id: string }) {
         <button
           type="button"
           disabled={disabled}
-          className={canAttach || inline ? 'soft' : 'primary'}
+          className={allowAttach || allowFill ? 'soft' : 'primary'}
           onClick={copy}
         >
           <Copy size={15} />
           复制文本
         </button>
-        {inline && (
+        {!atOriginal && originalUrl && (
+          <button
+            type="button"
+            className="soft"
+            disabled={pending}
+            onClick={() => {
+              originalChat(originalId)?.catch(() =>
+                setStatus('未能打开原链接，请在 ChatGPT 中搜索这段对话。'),
+              )
+            }}
+          >
+            打开原会话
+          </button>
+        )}
+        {allowFill && (
           <button type="button" disabled={disabled} className="primary" onClick={fill}>
             <MessageSquareText size={15} />
             填入 ChatGPT 草稿
           </button>
         )}
-        {canAttach && (
+        {allowAttach && (
           <button type="button" disabled={disabled} className="primary" onClick={attach}>
             <Paperclip size={15} />
             附到当前对话

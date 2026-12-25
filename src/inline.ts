@@ -14,6 +14,9 @@ export const inline = import.meta.env.MODE === 'extension' && window.parent !== 
 let port: MessagePort | undefined
 let source = ''
 let visible = true
+export function canvasVisible() {
+  return !document.hidden && (!inline || visible)
+}
 let pending: { id: string; finish: (error?: string) => void } | undefined
 
 export async function connectInline(onSource: (hint: string) => void) {
@@ -51,6 +54,7 @@ export async function connectInline(onSource: (hint: string) => void) {
       port.onmessage = ({ data }) => {
         if (data?.type === 'show') {
           visible = true
+          window.dispatchEvent(new Event('xutu-visible'))
           if (data.source !== source) {
             clearExcerpt()
             source = data.source

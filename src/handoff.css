@@ -4,6 +4,18 @@
 .handoff .modes button {
   flex: 1;
 }
+.handoff-target {
+  display: grid;
+  gap: 4px;
+  padding: 9px 12px;
+  background: var(--nav);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.handoff-target small[dir] {
+  user-select: text;
+}
 .handoff-line {
   display: flex;
   align-items: baseline;

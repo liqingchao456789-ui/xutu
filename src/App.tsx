@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { observeThreads } from './nativeThreads'
 import { plugin, widget } from './host'
 import { PluginActions } from './PluginActions'
 import { skin, setNav } from './layout'
@@ -372,6 +373,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', pop)
   }, [])
   const { saving, error } = dbState()
+  useEffect(() => observeThreads(() => see().active), [])
   const busy = useModel((s) => s.busy)
   useEffect(() => {
     function key(e: KeyboardEvent) {

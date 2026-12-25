@@ -2,6 +2,10 @@ import type { Node, Edge } from '@xyflow/react';
 
 export interface ChatNodeData {
   topic: string;
+  /** Local opt-in only. Backup decoding strips this field to prevent untrusted auto-linking. */
+  codexSync?: 'live' | 'start' | 'off';
+  /** Existing local messages included as reference when a new native thread was created. */
+  codexPrefix?: number;
   /** Optional identity from a user-supplied export. Never sent as context. */
   external?: {
     provider: 'chatgpt' | 'codex' | 'claude';

@@ -1,6 +1,6 @@
 // Standalone loopback server for the 叙图 fork. Node.js 22+, no runtime packages.
 import { createBridge } from './bridge.mjs'
-import { listThreads, readThreads } from './codex-library.mjs'
+import { listThreads, readThreads, syncThread, watchThreads } from './codex-library.mjs'
 import { createServer } from 'node:http'
 import { execFile, execFileSync } from 'node:child_process'
 import { readFile, realpath, mkdtemp, rm } from 'node:fs/promises'
@@ -163,6 +163,7 @@ export function createThreadmapServer({
   const gate = helper ? createBridge() : null
   const cli = detectCLI(candidates)
   const library = libraryCLI ?? cli ?? candidates[0]
+  const writing = new Set()
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -180,28 +181,43 @@ export function createThreadmapServer({
         throw new RequestError(403, '请从本机地址打开。')
       if (helper && !authorized) throw new RequestError(403, '请从叙图扩展连接本机助手。')
       if (req.method === 'POST' &&
-          ['/api/chat','/api/bridge/status','/api/codex/list','/api/codex/read'].includes(req.url)) {
+          ['/api/chat','/api/bridge/status','/api/codex/list','/api/codex/read',
+            '/api/codex/watch','/api/codex/sync','/api/codex/turn'].includes(req.url)) {
         if ((!authorized && req.headers.origin !== origin) || req.headers['x-threadmap'] !== '1' ||
             !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
           throw new RequestError(403, '请求来源或格式不正确。')
         }
         if (req.url === '/api/chat') return await chat(req, res, cli)
         if (req.url === '/api/bridge/status')
-          return json(res,200,{name:'xutu',codex:!!cli})
+          return json(res,200,{name:'xutu',codex:!!cli,threadSync:true})
         if (!library) throw new RequestError(503,'未找到本机 Codex。')
         const args = await readJSON(req)
+        const send = req.url === '/api/codex/turn'
+        const sync = req.url === '/api/codex/sync'
+        if (send && (!cli || typeof args?.prompt !== 'string' || !args.prompt.trim()))
+          throw new RequestError(cli ? 400 : 503, cli ? '请输入问题。' : '请更新本机 Codex CLI。')
+        if (sync && !args?.id) throw new RequestError(400,'缺少要同步的会话。')
+        const key = args?.id ?? 'new'
+        if (send && writing.has(key)) throw new RequestError(409, '这段会话正在回答，请稍后刷新。')
+        if (send) writing.add(key)
         const closed = new AbortController()
         res.once('close', () => closed.abort())
-        const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(60000)])
+        const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(send ? 200000 : 60000)])
         try {
-          const run = req.url.endsWith('/list') ? listThreads : readThreads
-          const result = await run(library,args,signal)
+          const run = req.url.endsWith('/list') ? listThreads :
+            req.url.endsWith('/watch') ? watchThreads : readThreads
+          // Read endpoints never forward a prompt or start a turn.
+          const result = send ? await syncThread(cli, args, signal)
+            : sync ? await syncThread(library, { id: args.id }, signal)
+            : await run(library,args,signal)
           return json(res,200,result)
         } catch (err) {
-          if (signal.aborted) throw new RequestError(504,'读取会话超时或已取消。')
+          if (signal.aborted) throw new RequestError(504,send ? '未能确认发送结果，请先在 Codex 核对。' : '读取会话超时或已取消。')
           if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 600)
             throw new RequestError(err.status, err.message)
           throw new RequestError(502,'无法读取本机 Codex 会话，请确认已安装兼容的 CLI。')
+        } finally {
+          if (send) writing.delete(key)
         }
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new RequestError(405, '不支持此请求方式。')
