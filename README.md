@@ -2,9 +2,9 @@
 
 把多个项目的对话放在同一张画布上。在 Mac 上，点击 Codex 窗口边缘的「画布」，即可看到本机已有项目和对话。新会话会自动出现。单击一张卡片，查看下次提问会引用哪些内容。双击进入独立对话页，按 Esc 回到刚才的位置。绑定 Codex 后，画布和 Codex 可以接着同一段对话聊。ChatGPT 网页支持原会话定位、草稿和手动摘录。
 
-![自动展示本机项目和会话的画布，所有名称均为虚构示例](docs/codex-canvas.png)
+![从 Codex 切到画布，当前会话在中央，所有名称均为虚构示例](docs/codex-current.png)
 
-[下载 1.10 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.10.0-beta.2) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
+[下载 1.11 测试版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.11.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/)
 
 ## 选一个入口
 
@@ -20,16 +20,25 @@
 ## 在 Codex 窗口切换画布
 
 1. 在 Apple 芯片的 Mac 上解压 **xutu-codex-mac.zip**，双击 **叙图画布.app**。需要 macOS 13 以上、Node.js 22.13 以上和已登录的兼容 Codex 桌面端。测试包采用本机临时签名，未经 Apple 公证。系统拦截下载包时，可以按下方源码步骤在自己的 Mac 编译，或使用浏览器版。
-2. 把 Codex 切到前台，点窗口右边的「画布」。窗口可见区域至少需要 480 × 360 点，以免把画布放在临时小面板上。可以拖动按钮，位置会记在本机。画布按最近活动展开，左侧可切换项目，窄窗口点左上角显示侧栏。点「返回 Codex」或在画布窗口按 ⌘W 回到原界面。切到其他应用时入口会隐藏。
-3. 在 Codex 新建项目或会话，再回到画布即可刷新。画布可见时约每 15 秒检查一次。点「定位新会话」跳到新增的块，或按 ⌘K 搜索标题。可单独暂停自动发现或暂停一段对话的同步。删除画布中的自动会话只会在本机隐藏它，点「恢复隐藏项」可以重新发现。
-4. 双击一个块，输入问题并点「发送到 Codex」，将在同一 ID 的原生会话中继续，消耗账号额度。在自动发现的项目下新建空白块并首次发送时，叙图会核对 Codex 项目 ID 和工作目录后新建会话。多目录或归属不明确时，请从 Codex 发起。画布里自行新建的项目、调整过的布局和连线只保存在叙图中。
+2. 把 Codex 切到前台，点窗口右侧的「画布」。当前对话会在画布居中，所属项目自动展开。浏览其他项目后，点顶部「当前会话」可再定位。窄窗口点左上角显示目录。切到其他应用时入口会隐藏。
+3. 单击另一个已关联的 Codex 块，或双击进入它的对话页。点「返回 Codex」或按 ⌘W，用[会话链接](https://learn.chatgpt.com/docs/app/commands)打开选中的原会话。只切换视图不会发送消息。没有选中唯一可用的 Codex 会话时，直接回到原窗口。
+4. 在 Codex 新建项目或会话，再回到画布即可刷新。画布可见时约每 15 秒检查一次。点「定位新会话」跳到新增的块，或按 ⌘K 搜索标题。可单独暂停自动发现或暂停一段对话的同步。删除画布中的自动会话只会在本机隐藏它，点「恢复隐藏项」可以重新发现。
+5. 双击一个块，输入问题并点「发送到 Codex」，将在同一 ID 的原生会话中继续，消耗账号额度。在自动发现的项目下新建空白块并首次发送时，叙图会核对 Codex 项目 ID 和工作目录后新建会话。多目录或归属不明确时，请从 Codex 发起。画布里自行新建的项目、调整过的布局和连线只保存在叙图中。
 
-这是独立的 macOS 菜单栏应用。它在 Codex 窗口上方显示入口和画布，不修改 Codex 安装包。运行时只用前台应用和窗口范围定位，不需要录屏或辅助功能权限。菜单栏可以隐藏按钮、恢复位置或退出。没有添加开机启动项。应用会启动或复用本机 `127.0.0.1:43127` 上的叙图服务，退出时只停止自己启动的服务。其他平台可运行本地版，在「…」中开启「自动发现 Codex 项目和会话」，或访问 [自动发现模式](http://127.0.0.1:43127/?codex=1)。
+这是独立的 macOS 菜单栏应用。它在 Codex 窗口上方显示入口和画布，不修改 Codex 安装包。按钮根据前台窗口范围定位，要求可见区域至少 480 × 360 点。可以拖动按钮，位置会记在本机。无需录屏或辅助功能权限。菜单栏可以隐藏按钮、恢复位置或退出。没有添加开机启动项。应用会启动或复用本机 `127.0.0.1:43127` 上支持双向定位的叙图服务，退出时只停止自己启动的服务。其他平台可运行本地版，在「…」中开启「自动发现 Codex 项目和会话」，或访问 [自动发现模式](http://127.0.0.1:43127/?codex=1)。
+
+### 整理画布
+
+点右下角「整理画布」，按项目分组，并把上下游从左往右排列。只想整理一组，可以点旁边的小箭头选「只整理当前项目」，或者右键一个项目选「整理此项目」。整理只改变位置，保留折叠状态、原连线、继承设置和消息。点「查看全图」后，缩得很小时可以直接点击项目标签放大。点「撤销」或从整理菜单里选择「撤销上次整理」恢复最近一次布局。关闭或刷新页面后这次撤销记录会消失。
+
+![按项目整理后的全图，使用虚构数据](docs/map-overview.png)
 
 ### 自动发现的范围
 
+- 切换进画布时，Mac 应用只读查询本机 `.codex-global-state.sqlite` 的 `desktop-last-route-v1` 设置，核对本地会话 ID。这个设置会随 Codex 版本变化，可能延迟更新。多个可见主窗口、非本地页面、匹配不唯一或没有记录时，画布保留原视角，不按标题或活动时间猜测。新会话尚未入库时，画布会等待近期的目录刷新，用户开始操作后停止自动定位。
+
 - 优先使用桌面端附带的 [Codex App Server](https://learn.chatgpt.com/docs/app-server)。读取本机可见的项目及非归档会话，排除临时会话和子代理。不包含仅在线的项目。目录使用 ID 去重，包含空项目。同名项目、同名会话可分别保留。
-- 优先用原生项目 ID。缺少归属时，尝试核对本机桌面端偏好文件中的项目分配、无项目列表与旧 ID 对照，再匹配唯一的工作目录，剩下的放进「最近」。项目接口和桌面偏好格式可能随版本改变，排序和分组可能与侧栏有差异。旧版 CLI 可能只有「最近」且无法保证按当前账号过滤。共用设备请使用独立的系统账号。
+- 优先用原生项目 ID。缺少归属时，尝试核对桌面端本地 SQLite 中的项目分配、无项目列表与旧 ID 对照。旧版没有 SQLite 文件时兼容 JSON 偏好文件。再匹配唯一的工作目录，剩下的放进「最近」。项目接口和桌面偏好格式可能随版本改变，排序和分组可能与侧栏有差异。旧版 CLI 可能只有「最近」且无法保证按当前账号过滤。共用设备请使用独立的系统账号。
 - 初次只建立标题、标识、更新时间和连线，正文按需读取。打开会话、在连线中选择消息或创建快照、使用动态全文上游时才载入相应的文字记录。已载入并启用同步的块会继续检查新消息。搜索正文和备份只覆盖已载入的内容。退出或更换 Codex 账号不会自动清除本机画布。
 - 如果你已经移动过卡片、改过标题或调整了连线，刷新会保留这些改动。目录中消失的会话保留原卡片并暂停写入。此版本不会随原生项目重分组而搬动已有卡片，也不会把本地删除或改名写回。导入外部备份后需手动重新启用原会话同步。
 
@@ -144,7 +153,8 @@ npm start
 - 源码模式用 `npm run helper` 启动助手。会话选择见 `src/Sources.tsx`、`src/TabPicker.tsx` 和 `codex-library.mjs`，块内问答与同步见 `src/model.ts`、`src/nativeThreads.ts` 和 `server.mjs`。可从 `src/utils/importChats.ts` 查看导入规则，`src/ImportPanel.tsx` 查看选择与更新逻辑，`src/Handoff.tsx` 查看带回内容的预览，`src/host.ts` 和 `plugin/` 查看宿主适配。
 - Mac 窗口入口位于 `mac/`，需 Apple Command Line Tools。在 Apple 芯片 Mac 上运行 `npm run build:mac`，会执行窗口规则测试、构建并验证 `dist-mac/叙图画布.app`。打包时用 `ditto --norsrc --noextattr -c -k --keepParent dist-mac/叙图画布.app xutu-codex-mac.zip`。目录发现与增量更新见 `src/catalog.ts` 和 `src/utils/catalogGraph.ts`。
 - 已构建网页和扩展后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。
-- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，先停止占用 43130 端口的本机助手，依次运行 `node tests/browser/catalog.mjs`、`node tests/browser/direct.mjs`、`node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
+- 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，先停止占用 43130 端口的本机助手，依次运行 `node tests/browser/desktop.mjs`、`node tests/browser/catalog.mjs`、`node tests/browser/direct.mjs`、`node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
+- 在有图形会话的 Mac 上，构建后运行 `node tests/mac/window.mjs`。它使用临时 WebKit 存储和虚构的同名会话，检查多次进入画布的定位和返回链接，不会打开真实会话。
 - 可选的本机互通测试使用 macOS、Codex CLI 和本地模拟模型。在已构建项目内，使用 `node tests/browser/native.mjs --cross-only` 测试同一会话的双向读写，使用 `node tests/browser/native.mjs --ui-only` 测试独立版界面。默认使用 ChatGPT.app 附带的 CLI，可通过 `XUTU_TEST_CLI` 指定其他兼容的可执行文件。测试使用临时 HOME 和 CODEX_HOME。
 
 ## 来源与许可

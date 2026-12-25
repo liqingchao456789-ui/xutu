@@ -6,9 +6,12 @@ import { useModel } from './model'
 import { readBoard } from './project'
 import { dbState, updateCatalog } from './storage'
 import { mergeCatalog, ignoreKey, projectRef, sessionRef, type Catalog } from './utils/catalogGraph'
-import { isRoot } from './utils/projectGraph'
+import { isRoot, owner } from './utils/projectGraph'
+import { desktopId, findDesktopCard } from './utils/codexNavigation'
+import { setTreeFolded } from './Navigator'
+import { skin, setNav } from './layout'
 import { useFlowStore } from './stores/flowStore'
-import { see, show, revealNode } from './view'
+import { see, show, revealNode, showDesktopCard } from './view'
 
 const pauseKey = 'xutu.codex.discovery'
 const ignore = 'xutu.codex.ignored'
@@ -35,6 +38,9 @@ try {
 }
 
 interface CatalogState {
+  visit: string
+  entry: string
+  known?: Set<string>
   enabled: boolean
   busy: boolean
   at: number
@@ -46,6 +52,8 @@ interface CatalogState {
   latest: string
 }
 export const catalog = create<CatalogState>(() => ({
+  visit: '',
+  entry: '',
   enabled: !plugin && (read(pauseKey) === 'on' || (codexView && read(pauseKey) !== 'off')),
   busy: false,
   at: 0,
@@ -57,6 +65,52 @@ export const catalog = create<CatalogState>(() => ({
   latest: '',
 }))
 let pending: AbortController | undefined
+type Overlay = { webkit?: { messageHandlers?: { xutu?: { postMessage: (text: string) => void } } } }
+export const overlay = codexView ? (window as Overlay).webkit?.messageHandlers?.xutu : undefined
+let followUntil = 0
+function leaveCameraAlone() {
+  followUntil = 0
+}
+
+export function locateEntry() {
+  const { entry } = catalog.getState()
+  const card = findDesktopCard(useFlowStore.getState().nodes, entry)
+  if (!card || see().modal) return false
+  leaveCameraAlone()
+  showDesktopCard(card.id)
+  setTreeFolded(owner(card), false)
+  // The sidebar overlays the center of a narrow canvas.
+  if (window.innerWidth <= 1040 && skin.getState().nav) setNav(false, false)
+  return true
+}
+
+function onEntry(event: Event) {
+  if (!overlay) return
+  const detail = (event as CustomEvent).detail
+  const visit = desktopId(detail?.visit)
+  if (!visit || visit === catalog.getState().visit) return
+  const entry = desktopId(detail?.threadId)
+  catalog.setState({ visit, entry })
+  followUntil = 0
+  show({ codexHere: '', center: '' })
+  if (!see().modal) {
+    if (history.state?.conversation) history.replaceState(null, '', location.href)
+    show({
+      active: '',
+      selected: '',
+      message: '',
+      menu: '',
+      query: '',
+      search: false,
+      multi: [],
+      choosing: false,
+      list: false,
+    })
+    // A brand-new conversation may arrive with the next catalog response.
+    if (entry && !locateEntry() && catalog.getState().enabled) followUntil = Date.now() + 25000
+  }
+  void discover()
+}
 
 export function toggleDiscovery(enabled: boolean) {
   write(pauseKey, enabled ? 'on' : 'off')
@@ -102,12 +156,14 @@ export async function discover(manual = false) {
     const latest =
       !merged.initial && merged.added.length ? merged.added[0] : catalog.getState().latest
     catalog.setState({
+      known: new Set(list.threads.map((t) => t.id.toLowerCase())),
       threads: list.threads.length,
       projects: list.projects.filter((p) => p.id !== 'codex-recent').length,
       at: Date.now(),
       recentOnly: list.grouping === 'recent',
       latest,
     })
+    if (followUntil > Date.now() && !document.hidden) locateEntry()
   } catch (e) {
     if (!controller.signal.aborted) catalog.setState({ error: (e as Error).message })
   } finally {
@@ -125,6 +181,12 @@ export function watchCatalog() {
   document.addEventListener('visibilitychange', run)
   window.addEventListener('focus', run)
   window.addEventListener('xutu-resume', run)
+  if (overlay) {
+    window.addEventListener('xutu-entry', onEntry)
+    for (const name of ['pointerdown', 'keydown', 'wheel'])
+      window.addEventListener(name, leaveCameraAlone, true)
+    overlay.postMessage('ready')
+  }
   // If the user removes/splits a managed card, do not resurrect it on every poll.
   const unsubscribe = useFlowStore.subscribe((s, prev) => {
     if (s.nodes === prev.nodes) return
@@ -152,6 +214,9 @@ export function watchCatalog() {
     document.removeEventListener('visibilitychange', run)
     window.removeEventListener('focus', run)
     window.removeEventListener('xutu-resume', run)
+    window.removeEventListener('xutu-entry', onEntry)
+    for (const name of ['pointerdown', 'keydown', 'wheel'])
+      window.removeEventListener(name, leaveCameraAlone, true)
     unsubscribe()
   }
 }

@@ -1,12 +1,14 @@
 import AppKit
 
 @MainActor
-private func hostWindow(of app: NSRunningApplication) -> (id: CGWindowID, frame: CGRect)? {
+private func hostWindow(of app: NSRunningApplication, checkUniqueness: Bool = false)
+    -> (id: CGWindowID, frame: CGRect, unique: Bool)? {
     let screens = NSScreen.screens
     // Front-to-back, visible windows only. No titles, images, AX APIs or event monitors.
     guard !app.isHidden, !app.isTerminated, let top = screens.first?.frame.maxY,
           let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                kCGNullWindowID) as? [[String: Any]] else { return nil }
+    var first: (id: CGWindowID, frame: CGRect, unique: Bool)?
     for row in rows {
         guard row[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
               let id = row[kCGWindowNumber as String] as? CGWindowID,
@@ -15,10 +17,12 @@ private func hostWindow(of app: NSRunningApplication) -> (id: CGWindowID, frame:
               let bounds = row[kCGWindowBounds as String] as? [String: Any],
               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
         if let frame = Placement.visibleFrame(rect, primaryTop: top, screens: screens.map(\.visibleFrame)) {
-            return (id, frame)
+            if let first { return (first.id, first.frame, false) }
+            first = (id, frame, true)
+            if !checkUniqueness { break }
         }
     }
-    return nil
+    return first
 }
 
 @MainActor
@@ -174,7 +178,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func openCanvas() {
         guard enabled, let host, NSWorkspace.shared.frontmostApplication == host,
-              let current = hostWindow(of: host) else { return }
+              let current = hostWindow(of: host, checkUniqueness: true) else { return }
+        let entry = current.unique ? DesktopRoute.current() : nil
         activeWindow = current.id
         panel.orderOut(nil)
         // Ask once, during the click, before the first WebKit initialization.
@@ -189,10 +194,11 @@ final class App: NSObject, NSApplicationDelegate {
         goBack.isHidden = false
         window.level = .floating
         window.makeKeyAndOrderFront(nil)
+        window.beginVisit(thread: entry)
         connect()
     }
 
-    @objc private func closeCanvas() { returnToHost(nil) }
+    @objc private func closeCanvas() { canvas?.requestReturn() }
 
     private func returnToHost(_ url: URL?) {
         guard let canvas, canvas.isVisible else { return }

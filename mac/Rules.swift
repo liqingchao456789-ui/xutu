@@ -10,6 +10,11 @@ enum Policy {
         url?.absoluteString == canvas.absoluteString
     }
 
+    static func threadURL(_ id: String) -> URL? {
+        guard let uuid = UUID(uuidString: id), uuid.uuidString.lowercased() == id.lowercased() else { return nil }
+        return URL(string: "codex://threads/" + id.lowercased())
+    }
+
     // No arguments, percent escapes, extra path components or general URL dispatch.
     static func isThread(_ url: URL?) -> Bool {
         guard let value = url?.absoluteString else { return false }

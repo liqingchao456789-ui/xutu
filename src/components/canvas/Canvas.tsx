@@ -42,7 +42,6 @@ import {
   FolderOpen,
   Scan,
   Minus,
-  Network,
   MessageSquareText,
   Layers2,
   Ellipsis,
@@ -56,7 +55,10 @@ import {
 import type { ChatNode, TopicEdge } from '../../types/flow'
 import { useChatStore } from '../../stores/chatStore'
 import { useFlowStore } from '../../stores/flowStore'
-import { arrange, connect, flow, size } from '../../project'
+import { connect, flow, size } from '../../project'
+import { Arrange } from '../../Arrange'
+import { ProjectLabels } from './ProjectLabels'
+import { colStep, gridWire } from '../../utils/arrangeCanvas'
 import { canWire, isTransmitting, resolveContext } from '../../utils/inheritance'
 import {
   branch,
@@ -124,6 +126,8 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
   const root = id === 'root' || !!data.projectRoot
   const memory = data.memory
   const focused = view((s) => s.focusId === id)
+  const here = view((s) => s.codexHere === id)
+  const unopened = !!data.catalog?.pending && !data.catalog.missing && !data.brief && !msgs?.length
   const projects = dbState((s) => s.projects)
   const index = projects.findIndex((p) => p.id === pid)
   const count = useFlowStore((s) =>
@@ -148,10 +152,12 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
       className={
         'card' +
         (root ? ' project' : memory ? ' memory-card' : '') +
+        (unopened ? ' unopened' : '') +
         (many ? ' grouped' : '') +
         (focused ? ' focus-centre' : '')
       }
       data-card={id}
+      data-codex-current={here || undefined}
       data-memory={!!memory}
       data-project-root={root}
       data-owner={pid}
@@ -222,11 +228,13 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
                       : '已关联原会话'
                   }
                 >
-                  {data.external.provider === 'codex'
-                    ? data.codexSync === 'live'
-                      ? '⇄ Codex'
-                      : 'Codex'
-                    : 'ChatGPT'}
+                  {here
+                    ? '当前会话'
+                    : data.external.provider === 'codex'
+                      ? data.codexSync === 'live'
+                        ? '⇄ Codex'
+                        : 'Codex'
+                      : 'ChatGPT'}
                 </small>
               )}
             <button
@@ -328,8 +336,9 @@ function Wire(props: EdgeProps<TopicEdge>) {
         targetPosition: dy > 0 ? Position.Top : Position.Bottom,
       }
     : props
-  const [path, x, y] =
-    style === 'studio'
+  const [path, x, y] = props.data?.wrapped
+    ? gridWire(props.sourceX, props.sourceY, props.targetX, props.targetY)
+    : style === 'studio'
       ? getSmoothStepPath({ ...endpoints, borderRadius: 10 })
       : getBezierPath({ ...endpoints, curvature: 0.54 })
   const bundled = Number(props.data?.bundled || 0)
@@ -448,6 +457,7 @@ function MapSurface() {
   const spliceInvalid = !!moving?.issue
   const justInserted = insertion.chain
   const selected = view((s) => s.selected)
+  const center = view((s) => s.center)
   const opened = nodes.some((n) => n.id === selected) ? selected : ''
   const project = dbState((s) => s.id)
   const cameraKey = 'xutu.camera.all.v2'
@@ -556,6 +566,11 @@ function MapSurface() {
         data: {
           label: '',
           ...e.data,
+          wrapped:
+            !e.data?.cross &&
+            isRoot(byId.get(e.source)) &&
+            byId.get(e.target)!.position.x - byId.get(e.source)!.position.x >= 2 * colStep &&
+            (byId.get(e.target)!.position.x - byId.get(e.source)!.position.x) % colStep === 0,
           lit:
             illum.has(e.id) || (highlighting && splitIds.has(e.source) && splitIds.has(e.target)),
           muted: !isTransmitting(originals.get(e.id)!, byId.get(originals.get(e.id)!.target)),
@@ -603,6 +618,27 @@ function MapSurface() {
   }
   useEffect(() => {
     if (!ready) return
+    if (center) {
+      const target = nodes.find((n) => n.id === center)
+      const b = box.current
+      if (target && b && b.clientWidth > 0 && b.clientHeight > 0) {
+        initialized.current = measure.current = true
+        priorFit.current = fit
+        hoverNode('')
+        markSplit([])
+        const z = Math.min(1.1, Math.max(0.9, rf.getZoom()), (b.clientWidth - 42) / size.width)
+        const camera = {
+          zoom: z,
+          x: b.clientWidth / 2 - (target.position.x + size.width / 2) * z,
+          y: b.clientHeight / 2 - (target.position.y + size.height / 2) * z,
+        }
+        rf.setViewport(camera)
+        remember(camera)
+        show({ center: '' })
+        return
+      }
+      if (!byId.has(center)) show({ center: '' })
+    }
     if (reveal) {
       const target = nodes.find((n) => n.id === reveal)
       const b = box.current
@@ -689,7 +725,7 @@ function MapSurface() {
       priorFit.current = fit
       frame()
     }
-  }, [ready, fit, edgeFocus, reveal])
+  }, [ready, fit, edgeFocus, reveal, center, nodes.length])
   function remember(v: Viewport) {
     if (
       !measure.current ||
@@ -929,6 +965,9 @@ function MapSurface() {
           />
         )}
       </ReactFlow>
+      {zoom < 0.26 && projects.length > 1 && !focusId && !drag && !moving && !choosing && (
+        <ProjectLabels nodes={allNodes} folds={folds} current={project} />
+      )}
       {focusId && !drag && !moving && (
         <div className="focus-strip" role="group" aria-label="局部聚焦">
           <button className="focus-name" title={'聚焦 · ' + names(focusId)} onClick={() => frame()}>
@@ -1023,22 +1062,10 @@ function MapSurface() {
         <button title="小地图" className={mini ? 'on' : ''} onClick={() => setMini(!mini)}>
           <Map />
         </button>
-        {!focusId && (
+        {!focusId && !choosing && (
           <>
             <i />
-            <button
-              disabled={folded}
-              title="自动排列"
-              className="tidy"
-              onClick={() => {
-                arrange()
-                closePanel()
-                reframe()
-              }}
-            >
-              <Network />
-              <span>自动排列</span>
-            </button>
+            <Arrange frame={frame} />
           </>
         )}
       </div>

@@ -15,6 +15,7 @@ import { setMapFold } from './folds'
 import { isMemory, isRoot } from './utils/projectGraph'
 import { MemoryEditor } from './Memory'
 import { widget, extension } from './host'
+import { overlay } from './catalog'
 import { Handoff } from './Handoff'
 import { dbState, addProject, deleteProject, switchProject } from './storage'
 import { setConfig, useModel, type Config } from './model'
@@ -519,6 +520,15 @@ function Settings() {
 function Help() {
   return (
     <div className="stack help">
+      {overlay && (
+        <>
+          <b>在 Codex 和画布之间切换</b>
+          <div>
+            点「画布」会定位到正在聊的会话。单击另一张已关联的卡片，再点「返回 Codex」或按
+            ⌘W，就能在 Codex 打开它。没有选中会话时回到原窗口。点顶部「当前会话」可重新居中。
+          </div>
+        </>
+      )}
       <b>从项目开始</b>
       <div>
         {extension &&
@@ -530,6 +540,10 @@ function Help() {
       <div>
         左上角定位或新建项目。项目起点记录共同背景。「新会话」会从这里开始。单击查看来源，双击进入对话。点「返回画布」或按
         Esc 回到原位置。按 ⌘ K 或 Ctrl K 搜索。
+      </div>
+      <b>整理画布</b>
+      <div>
+        右下角点「整理画布」按项目和上下游排列，旁边的箭头可以只整理当前项目。右键项目也能单独整理。连线和正文保持不变。点「撤销」或用整理菜单恢复上次的位置。
       </div>
       <b>跨项目连线</b>
       <div>
@@ -582,7 +596,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.10 · 基于{' '}
+        叙图 1.11 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}

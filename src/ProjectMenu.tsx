@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
+import { organize } from './Arrange'
 import {
   FolderPlus,
+  LayoutGrid,
   BookmarkPlus,
   Send,
   Focus,
@@ -43,6 +45,7 @@ export function ProjectMenu({ target }: { target: Popup }) {
   const disabled = busy && current !== id
   const mapFolded = mapFolds((s) => s.ids.includes(id))
   const focusId = view((s) => s.focusId)
+  const canArrange = view((s) => !s.active && !s.focusId && !s.list && !s.choosing)
   const folded = tree ? isTreeFolded(id) : mapFolded
   const theme = skin((s) => s.style)
   const fromRail = !view((s) => s.active) && theme === 'graph'
@@ -87,7 +90,9 @@ export function ProjectMenu({ target }: { target: Popup }) {
       onKeyDown={(e) => {
         if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
           e.preventDefault()
-          const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+          const items = [
+            ...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+          ]
           const i = items.indexOf(document.activeElement as HTMLButtonElement)
           const next =
             e.key === 'Home'
@@ -189,6 +194,12 @@ export function ProjectMenu({ target }: { target: Popup }) {
       {!card && !edge && (
         <>
           <hr />
+          {canArrange && (
+            <button role="menuitem" onClick={() => organize(tree || node ? id : undefined)}>
+              <LayoutGrid />
+              {tree || node ? '整理此项目' : '整理画布'}
+            </button>
+          )}
           {(!focusId || tree) && (
             <button
               role="menuitem"

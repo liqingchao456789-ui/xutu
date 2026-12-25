@@ -52,6 +52,8 @@ type Visual = {
   focusId: string
   direction: Direction
   reveal: string
+  center: string
+  codexHere: string
   popup: Popup | null
   edgeFocus: string
   projectFocus: string
@@ -80,6 +82,8 @@ const defaults: Visual = {
   focusId: '',
   direction: 'both',
   reveal: '',
+  center: '',
+  codexHere: '',
   popup: null,
   edgeFocus: '',
   projectFocus: '',
@@ -112,9 +116,10 @@ export const home = (id: string) => owner(nodeById(id))
 export const projectName = (id: string) => projectRoot(flow().nodes, home(id))?.data.topic || ''
 export function focusProject(id: string) {
   switchProject(id)
-  if(projectRoot(flow().nodes,id)?.data.catalog) setMapFold(id,false)
+  if (projectRoot(flow().nodes, id)?.data.catalog) setMapFold(id, false)
+  const { codexHere } = see()
   resetView()
-  show({ projectFocus: id })
+  show({ projectFocus: id, codexHere })
 }
 export function popup(target: Popup) {
   show({ menu: 'context', popup: target, search: false, query: '', toast: '' })
@@ -187,6 +192,28 @@ export function revealNode(id: string) {
   closePanel()
   show({ focusId: '', list: false, reveal: id })
 }
+// Native entry is a navigation, not a new chat visit. Preserve drafts and
+// unwritten notes, without pushing a second browser history entry.
+export function showDesktopCard(id: string) {
+  if (!nodeById(id)) return
+  if (history.state?.conversation) history.replaceState(null, '', location.href)
+  switchProject(home(id))
+  setMapFold(home(id), false)
+  focusCamera.current = undefined
+  closePanel()
+  show({
+    focusId: '',
+    edgeFocus: '',
+    projectFocus: '',
+    splitFocus: [],
+    reveal: '',
+    list: false,
+    codexHere: id,
+    center: id,
+    toast: '',
+    popup: null,
+  })
+}
 export function openSource(id: string) {
   const memory = nodeById(id)?.data.memory
   const source = memory?.sourceId && nodeById(memory.sourceId)
@@ -236,7 +263,8 @@ export function restorePage(state: { project?: string; conversation?: string } |
       choosing: false,
       multi: [],
     })
-  } else show({ active: '', message: '', list: false, modal: '', search: false, query: '', menu: '' })
+  } else
+    show({ active: '', message: '', list: false, modal: '', search: false, query: '', menu: '' })
 }
 export function openChat(id: string, message = '') {
   if (isRoot(nodeById(id)) || isMemory(nodeById(id))) {
@@ -297,7 +325,8 @@ export function remove(id: string) {
   if (useModel.getState().busy === id || isRoot(nodeById(id))) return
   const memory = isMemory(nodeById(id))
   if (see().focusId === id) show({ focusId: '' })
-  if (see().active === id && history.state?.conversation) history.replaceState(null, '', location.href)
+  if (see().active === id && history.state?.conversation)
+    history.replaceState(null, '', location.href)
   flow().removeNode(id)
   chat().removeConversation(id)
   if (!see().active || see().active === id) closePanel()
@@ -323,7 +352,8 @@ async function download(all: boolean) {
     const project = dbState.getState().id
     const text = backupText(all)
     const name = all ? '全部项目' : projectRoot(graph.nodes, project)!.data.topic
-    const filename = (name.slice(0, 80).replace(/[^\w\u4e00-\u9fa5.-]/g, '_') || '项目') + '-叙图.json'
+    const filename =
+      (name.slice(0, 80).replace(/[^\w\u4e00-\u9fa5.-]/g, '_') || '项目') + '-叙图.json'
     if (widget) {
       if (!(await saveHostFile(filename, text, 'application/json').catch(() => false)))
         dialog('copyBackup', all ? 'all' : 'single')

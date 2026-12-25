@@ -185,9 +185,34 @@ export function applyMembership(result, state) {
   if (threads.some(t => t.projectId === recent.id)) projects.set(recent.id,recent)
   return { ...result, projects:[...projects.values()], threads }
 }
-async function desktopCatalog(result) {
+// Recent desktop builds keep these three membership settings in SQLite.
+// Do not load the full preferences document, thread routes or any history.
+async function membershipSettings(path) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(path, { readOnly: true, allowExtension: false })
+  try {
+    db.exec('PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA busy_timeout = 40')
+    const rows = db.prepare(`
+      SELECT key, value FROM settings
+      WHERE scope='global' AND key IN (
+        'thread-project-assignments', 'projectless-thread-ids',
+        'app-server-project-id-by-legacy-project-id-by-host'
+      ) AND length(value) <= 8388608
+      LIMIT 4
+    `).all()
+    if (new Set(rows.map(r => r.key)).size !== rows.length) return null
+    return Object.fromEntries(rows.map(({key, value}) => [key, JSON.parse(value)]))
+  } finally { db.close() }
+}
+export async function desktopCatalog(result, home = process.env.CODEX_HOME || join(homedir(),'.codex')) {
   if (result.grouping!=='projects') return result
-  const path=join(process.env.CODEX_HOME || join(homedir(),'.codex'),'.codex-global-state.json')
+  const sqlite = join(home, '.codex-global-state.sqlite')
+  try {
+    if (statSync(sqlite, {throwIfNoEntry:false})?.isFile()) {
+      return applyMembership(result, await membershipSettings(sqlite))
+    }
+  } catch { return result }
+  const path = join(home,'.codex-global-state.json')
   try {
     const stat=statSync(path)
     if(!stat.isFile() || stat.size > 32*1024*1024) return result
@@ -262,7 +287,7 @@ export function createThreadmapServer({
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new RequestError(405, '不支持此请求方式。')
       if (req.url === '/api/status') return json(res, 200, { name: 'threadmap', codex: Boolean(cli) })
-      if (req.url === '/api/catalog/status') return json(res, 200, { name: 'xutu', catalog: true })
+      if (req.url === '/api/catalog/status') return json(res, 200, { name: 'xutu', catalog: true, navigation: true })
       const path = req.url.split('?')[0]
       const asset = path === '/' ? '/index.html' : path
       if (/^\/[a-zA-Z0-9_./-]+$/.test(asset) && !asset.includes('..') && Object.hasOwn(types, extname(asset))) {

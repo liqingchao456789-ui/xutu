@@ -11,6 +11,11 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
     private let retry = NSButton(title: "重新连接", target: nil, action: nil)
     private let statusPanel = NSStackView()
     private var ready = false
+    private var clientReady = false
+    private var entryPending = false
+    private var entryThread = ""
+    private var visit = ""
+    private var returning = false
 
     init(store: WKWebsiteDataStore = .default()) {
         let config = WKWebViewConfiguration()
@@ -63,6 +68,48 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
 
     @objc private func reconnect() { showStatus(nil); onRetry?() }
     @objc private func goBack() { onReturn?(nil) }
+
+    func beginVisit(thread: String?) {
+        visit = UUID().uuidString.lowercased()
+        entryThread = thread ?? ""
+        returning = false
+        entryPending = true
+        sendEntry()
+    }
+
+    // The web UI can finish booting before or after the first button click.
+    // Deliver the target once, not again when the catalog refreshes.
+    private func sendEntry() {
+        guard entryPending, clientReady, ready, isVisible, !web.isHidden,
+              Policy.isCanvas(web.url) else { return }
+        entryPending = false
+        web.callAsyncJavaScript("""
+            window.dispatchEvent(new CustomEvent('xutu-entry', {detail:{threadId,visit}}))
+            """, arguments: ["threadId": entryThread, "visit": visit], in: nil, in: .page) { _ in }
+    }
+
+    // The menu, Cmd-W and the web button share a single return decision.
+    // Reject any stale selection from a previous visit, and never open a
+    // user-supplied URL. Build only the official local thread link from a UUID.
+    func requestReturn() {
+        guard isVisible, !returning else { return }
+        guard ready, !web.isHidden, Policy.isCanvas(web.url), !entryPending else { goBack(); return }
+        returning = true
+        let request = visit
+        func finish(_ target: String?) {
+            guard isVisible, returning, request == visit else { return }
+            returning = false
+            let id = target ?? ""
+            onReturn?(id == entryThread ? nil : Policy.threadURL(id))
+        }
+        web.callAsyncJavaScript("""
+            const back = document.querySelector('button.native-back')
+            return back?.dataset.visit === visit ? back.dataset.thread : ''
+            """, arguments: ["visit": request], in: nil, in: .page) { result in
+            finish((try? result.get()) as? String)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { finish(nil) }
+    }
     private func showStatus(_ message: String?) {
         statusPanel.isHidden = false
         explanation.stringValue = message ?? "正在连接本机服务…"
@@ -76,25 +123,34 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
             statusPanel.isHidden = true
             web.isHidden = false
             if isKeyWindow { makeFirstResponder(web) }
+            sendEntry()
             if isVisible && Policy.isCanvas(web.url) {
                 web.evaluateJavaScript("window.dispatchEvent(new Event('xutu-resume'))")
             }
         } else if !web.isLoading {
+            clientReady = false
             showStatus(nil)
             web.load(URLRequest(url: Policy.canvas))
         }
     }
 
-    private func trusted(_ frame: WKFrameInfo) -> Bool {
+    private func isLocalPage(_ frame: WKFrameInfo) -> Bool {
         let origin = frame.securityOrigin
-        return isVisible && !web.isHidden && frame.isMainFrame && Policy.isCanvas(web.url)
+        return frame.isMainFrame && Policy.isCanvas(web.url)
             && origin.protocol == "http" && origin.host == "127.0.0.1" && origin.port == Policy.canvas.port
+    }
+    private func trusted(_ frame: WKFrameInfo) -> Bool {
+        isVisible && !web.isHidden && isLocalPage(frame)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.webView === web, message.name == "xutu",
-              message.body as? String == "close", trusted(message.frameInfo) else { return }
-        goBack()
+        guard message.webView === web, message.name == "xutu", isLocalPage(message.frameInfo) else { return }
+        if message.body as? String == "ready" {
+            clientReady = true
+            sendEntry()
+        } else if message.body as? String == "close" && trusted(message.frameInfo) {
+            requestReturn()
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -126,11 +182,13 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
         ready = true
         statusPanel.isHidden = true
         web.isHidden = false
+        sendEntry()
         if isKeyWindow { makeFirstResponder(web) }
     }
 
     private func failed() {
         ready = false
+        clientReady = false
         showStatus("画布未能加载，请检查叙图服务后重试。")
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

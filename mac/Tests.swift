@@ -1,10 +1,12 @@
 import CoreGraphics
 import Foundation
+import SQLite3
 
 // No AppKit session, service, real windows, preferences or application data.
 @main
 struct RulesTests {
     static func main() throws {
+        try testDesktopRoute()
         let one = CGRect(x: 0, y: 0, width: 1600, height: 900)
         let two = CGRect(x: -1280, y: 100, width: 1280, height: 800)
         let cg = CGRect(x: 10, y: 30, width: 1200, height: 700)
@@ -37,5 +39,32 @@ struct RulesTests {
             precondition(!Policy.isCanvas(url) && !Policy.isThread(url) && !Policy.isExport(url), raw)
         }
         print("PASS button geometry, relative position, local page and thread link policy")
+    }
+
+    static func testDesktopRoute() throws {
+        let id = "01234567-89ab-7def-8123-456789abcdef"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        var db: OpaquePointer?
+        defer { sqlite3_close(db); try? FileManager.default.removeItem(at: file) }
+        precondition(DesktopRoute.read(file) == nil)
+        precondition(!FileManager.default.fileExists(atPath: file.path))
+        precondition(sqlite3_open(file.path, &db) == SQLITE_OK)
+        func run(_ sql: String) { precondition(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) }
+        run("CREATE TABLE settings(scope TEXT, key TEXT, value TEXT)")
+        run("INSERT INTO settings VALUES ('a','other','{\"route\":\"/local/\(id)\"}')")
+        precondition(DesktopRoute.read(file) == nil)
+        run("INSERT INTO settings VALUES ('a','desktop-last-route-v1','{\"route\":\"/local/\(id)\"}')")
+        precondition(DesktopRoute.read(file) == id)
+        precondition(Policy.threadURL(id)?.absoluteString == "codex://threads/" + id)
+        run("INSERT INTO settings SELECT 'b',key,value FROM settings WHERE key='desktop-last-route-v1'")
+        precondition(DesktopRoute.read(file) == nil)
+        run("DELETE FROM settings WHERE scope='b'")
+        for bad in ["/local/new", "/cloud/"+id, "/local/"+id+"?foo", "/local/"+id+"/more", "/local/../"+id] {
+            run("UPDATE settings SET value='{\"route\":\"\(bad)\"}'")
+            precondition(DesktopRoute.read(file) == nil)
+        }
+        run("UPDATE settings SET value='broken'")
+        precondition(DesktopRoute.read(file) == nil)
+        print("PASS read-only desktop route, UUID validation, ambiguous and missing settings")
     }
 }

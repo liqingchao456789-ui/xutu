@@ -54,6 +54,7 @@ if __name__ == "__main__":
         raise ValueError("Version mismatch. Rebuild both distributions before packaging.")
     common = identity(
         "LICENSE", "README.md", "docs/画布使用说明.md", "docs/canvas.png", "docs/codex-canvas.png",
+        "docs/codex-current.png", "docs/organize.png", "docs/map-overview.png",
         "docs/chatgpt-tabs.png", "docs/codex-threads.png", "docs/native-sync.png", "docs/answer.png", "docs/excerpt.png",
         "docs/launcher.png", "docs/project-import.png", "docs/handoff.png", "examples/跨项目示例.json",
         "examples/记忆与聚焦示例.json", "examples/ChatGPT-项目导入示例.json",

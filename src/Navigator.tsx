@@ -111,7 +111,7 @@ function visitProject(id: string) {
 }
 
 function ProjectTree() {
-  const { active, choosing, multi, selected } = view()
+  const { active, choosing, multi, selected, codexHere } = view()
   const current = dbState((s) => s.id)
   const projects = dbState((s) => s.projects)
   const busy = useModel((s) => s.busy)
@@ -122,7 +122,7 @@ function ProjectTree() {
     const group = scroll.current?.querySelector('.current-project')
     const row = group?.querySelector('.tree .current') ?? group?.querySelector('.project-row')
     row?.scrollIntoView({ block: 'nearest' })
-  }, [current, active, selected])
+  }, [current, active, selected, codexHere, folds])
 
   return (
     <>
@@ -156,7 +156,11 @@ function ProjectTree() {
                 key={n.id}
                 data-tree-node={n.id}
                 data-tree-memory={memory || undefined}
-                className={(active || selected) === n.id || multi.includes(n.id) ? 'current' : ''}
+                className={
+                  (active || selected || (!choosing && codexHere)) === n.id || multi.includes(n.id)
+                    ? 'current'
+                    : ''
+                }
                 title={memory ? '记忆 · ' + n.data.topic : undefined}
                 disabled={disabled}
                 onClick={(event) => {

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
-import { applyMembership, createThreadmapServer } from '../server.mjs'
+import { applyMembership, createThreadmapServer, desktopCatalog } from '../server.mjs'
 
 // Fixtures only: no account, actual CLI, external request or API key is required.
 async function start(t, server) {
@@ -60,7 +60,7 @@ test('catalog capability probe is local, uncached and independent of CLI availab
   const response = await fetch(url)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await response.json(), { name: 'xutu', catalog: true })
+  assert.deepEqual(await response.json(), { name: 'xutu', catalog: true, navigation: true })
   const head = await fetch(url, { method: 'HEAD' })
   assert.equal(head.status, 200)
   assert.equal(await head.text(), '')
@@ -121,6 +121,42 @@ test('legacy membership removes only an empty recent bucket and tolerates missin
   assert.deepEqual(result, { grouping: 'projects', projects: [project],
     threads: [{ id: 't', projectId: 'p', projectName: '项目', title: '讨论' }] })
   assert.deepEqual(applyMembership(result, state), result)
+})
+
+test('desktop membership follows the current store and ignores stale JSON and other accounts', async t => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const home = await temp(t)
+  const json = join(home, '.codex-global-state.json')
+  const sqlite = join(home, '.codex-global-state.sqlite')
+  const base = {
+    grouping: 'projects',
+    projects: [{id:'a',name:'甲'},{id:'b',name:'乙'}],
+    threads: ['a1','b1','c1'].map(id=>({ id, projectId:'a', projectName:'甲', title:'同名' })),
+  }
+  const groups = async () => (await desktopCatalog(base, home)).threads.map(t=>t.projectId)
+  assert.deepEqual(await groups(), ['a','a','a'])
+  await writeFile(json, JSON.stringify({'projectless-thread-ids':['a1','b1','c1']}))
+  assert.deepEqual(await groups(), ['codex-recent','codex-recent','codex-recent'])
+  const db = new DatabaseSync(sqlite)
+  try {
+    db.exec('CREATE TABLE settings(scope TEXT, key TEXT, value TEXT)')
+    const insert = db.prepare('INSERT INTO settings VALUES(?, ?, ?)')
+    insert.run('global','thread-project-assignments',JSON.stringify({a1:{projectKind:'local',projectId:'old'}}))
+    insert.run('global','app-server-project-id-by-legacy-project-id-by-host',JSON.stringify({first:{old:'b'}}))
+    insert.run('global','projectless-thread-ids','["b1"]')
+    insert.run('other','projectless-thread-ids','["c1"]')
+    insert.run('global','desktop-last-route-v1','not-json')
+    assert.deepEqual(await groups(), ['b','codex-recent','a'])
+    db.exec("UPDATE settings SET value = '[]' WHERE key = 'projectless-thread-ids'")
+    assert.deepEqual(await groups(), ['b','a','a'])
+    insert.run('global','projectless-thread-ids','[]')
+    assert.deepEqual(await groups(), ['a','a','a'])
+    db.exec('DROP TABLE settings')
+    assert.deepEqual(await groups(), ['a','a','a'])
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 0)
+  } finally { db.close() }
+  const recent = {...base,grouping:'recent'}
+  assert.equal(await desktopCatalog(recent,home), recent)
 })
 
 test('rejects unrecognized, invalid and unsafe configuration', async t => {

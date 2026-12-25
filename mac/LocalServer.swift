@@ -33,9 +33,9 @@ final class LocalServer {
                 guard body.count < 4096 else { return .conflict }
                 body.append(byte)
             }
-            struct Identity: Decodable { let name: String; let catalog: Bool }
+            struct Identity: Decodable { let name: String; let catalog: Bool; let navigation: Bool }
             let identity = try JSONDecoder().decode(Identity.self, from: body)
-            return identity.name == "xutu" && identity.catalog ? .ready : .conflict
+            return identity.name == "xutu" && identity.catalog && identity.navigation ? .ready : .conflict
         } catch let error as URLError where error.code == .cannotConnectToHost {
             return .absent
         } catch { return .conflict }

@@ -27,6 +27,68 @@
   margin-right: 10px;
   border: 1px solid var(--line);
 }
+.catalog-bar .native-back span {
+  max-width: min(17vw, 220px);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--muted);
+}
+.mapBox .card[data-codex-current] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.mapBox .card[data-codex-current] .origin-mark {
+  color: var(--accent);
+  font-weight: 600;
+}
+.catalog-bar button.locate-entry {
+  color: var(--ink);
+}
+/* Metadata-only cards have no preview yet. Give the title two full lines. */
+.mapBox:not(.overview) .unopened .card-title {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: 34px auto;
+  gap: 4px 8px;
+  border-bottom: 0;
+}
+.mapBox:not(.overview) .unopened .origin-mark {
+  justify-self: start;
+}
+.mapBox:not(.overview) .unopened .card-title h3 {
+  grid-area: 2 / 1 / 3 / -1;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mapBox:not(.overview) .unopened p {
+  font-size: 12px;
+  margin: 5px 0 0;
+  visibility: hidden;
+}
+.mapBox:not(.overview) .unopened:is(:hover, [data-codex-current]) p,
+.mapBox:not(.overview) .current .unopened p {
+  visibility: visible;
+}
+.overview .card-title .origin-mark {
+  display: none;
+}
+.overview .card-title .origin-mark + button {
+  grid-area: 1 / 2;
+}
+@media (max-width: 720px) {
+  .catalog-bar .catalog-toggle span {
+    display: none;
+  }
+}
+@media (max-width: 890px) {
+  .catalog-bar .native-back span {
+    display: none;
+  }
+}
 .catalog-mark {
   width: 6px;
   height: 6px;

@@ -562,7 +562,7 @@ export function Rewire({ id, reverse }: { id: string; reverse: boolean }) {
         {reverse
           ? '原来的连线将反向传递上下文。'
           : '被插入的会话会读取前一段，后一段也会读到插入会话原有的历史和上游。'}
-        保留所有已有消息，仅影响接下来的提问。节点位置不变，可用「自动排列」整理画布。
+        保留所有已有消息，仅影响接下来的提问。节点位置不变，可在右下角点「整理画布」重新排列。
       </p>
       {error && <p className="error">{error}</p>}
       <div className="actions">
