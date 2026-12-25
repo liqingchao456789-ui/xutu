@@ -33,8 +33,10 @@ struct Placement: Codable, Equatable {
     static func visibleFrame(_ bounds: CGRect, primaryTop: CGFloat, screens: [CGRect]) -> CGRect? {
         let appKit = CGRect(x: bounds.minX, y: primaryTop - bounds.maxY,
                             width: bounds.width, height: bounds.height)
+        // Small transient panels also have layer zero. Never put the canvas
+        // on one of them, even if it briefly sits in front of the main window.
         let visible = screens.map { appKit.intersection($0) }
-            .filter { !$0.isNull && $0.width >= 280 && $0.height >= 180 }
+            .filter { !$0.isNull && $0.width >= 480 && $0.height >= 360 }
         return visible.max { $0.width * $0.height < $1.width * $1.height }
     }
 

@@ -9,6 +9,10 @@ struct RulesTests {
         let two = CGRect(x: -1280, y: 100, width: 1280, height: 800)
         let cg = CGRect(x: 10, y: 30, width: 1200, height: 700)
         let visible = Placement.visibleFrame(cg, primaryTop: 900, screens: [one, two])!
+        let transient = CGRect(x: 34, y: 42, width: 290, height: 221)
+        precondition(Placement.visibleFrame(transient, primaryTop: 900, screens: [one]) == nil)
+        let main = [transient, cg].compactMap { Placement.visibleFrame($0, primaryTop: 900, screens: [one]) }.first
+        precondition(main == visible)
         precondition(visible == CGRect(x: 10, y: 170, width: 1200, height: 700))
         let moved = cg.offsetBy(dx: -1300, dy: 0)
         let second = Placement.visibleFrame(moved, primaryTop: 900, screens: [one, two])!
