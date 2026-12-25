@@ -45,6 +45,22 @@ namespace Xutu
                 await Expect("document.querySelector('.app').dataset.theme==='pine'");
                 await Expect("document.querySelectorAll('.scene-light').length===1");
                 await Expect("getComputedStyle(document.querySelector('.scene-art')).backgroundImage.includes('pine.png')");
+                await Browser.ExecuteScriptAsync(@"(()=>{
+                    const canvas=document.createElement('canvas');
+                    canvas.width=40;canvas.height=30;
+                    canvas.getContext('2d').fillRect(0,0,40,30);
+                    canvas.toBlob(blob=>{
+                        const data=new DataTransfer();
+                        data.items.add(new File([blob],'local.png',{type:'image/png'}));
+                        const field=document.querySelector('.look-panel input[type=file]');
+                        field.files=data.files;
+                        field.dispatchEvent(new Event('change',{bubbles:true}));
+                    });
+                })()");
+                await Expect("document.querySelector('.scene[data-custom] img')?.naturalWidth===40");
+                await Browser.ExecuteScriptAsync("document.querySelector('.look-files button:nth-child(2)').click()");
+                await Expect("!document.querySelector('.scene[data-custom],.look-files button:nth-child(2)')");
+                Console.WriteLine("PASS local background storage, display and removal");
                 Console.WriteLine("PASS WebView2 bridge, theme, profile, app and loopback");
                 Result=0;exiting=true;Close();
             } catch(Exception ex) { Fail(ex.ToString()); }

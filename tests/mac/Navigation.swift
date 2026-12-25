@@ -181,6 +181,33 @@ struct Navigation {
                     await expectTheme("paper")
                     _ = try? await web.evaluateJavaScript("document.querySelector('.look-check').click()")
                     await expectTheme("pine")
+                    _ = try? await web.evaluateJavaScript("""
+                        (()=>{
+                          const canvas=document.createElement('canvas')
+                          canvas.width=40
+                          canvas.height=30
+                          canvas.getContext('2d').fillRect(0,0,40,30)
+                          canvas.toBlob(blob=>{
+                            const data=new DataTransfer()
+                            data.items.add(new File([blob],'local.png',{type:'image/png'}))
+                            const field=document.querySelector('.look-panel input[type=file]')
+                            field.files=data.files
+                            field.dispatchEvent(new Event('change',{bubbles:true}))
+                          })
+                        })()
+                    """)
+                    func expectBackground(_ check: String) async {
+                        for _ in 0..<60 {
+                            if (try? await web.evaluateJavaScript(check) as? Bool) == true { return }
+                            try? await Task.sleep(nanoseconds: 80_000_000)
+                        }
+                        print("WebKit could not apply a local background", check)
+                        exit(14)
+                    }
+                    await expectBackground("document.querySelector('.scene[data-custom] img')?.naturalWidth===40")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-files button:nth-child(2)').click()")
+                    await expectBackground("!document.querySelector('.scene[data-custom],.look-files button:nth-child(2)')")
+                    print("PASS WebKit local background storage, display and removal")
                     _ = try? await web.evaluateJavaScript("document.querySelector('.look-menu > button').click()")
                     print("PASS WebKit light/dark appearance changes, manual themes and restoring auto")
                 }

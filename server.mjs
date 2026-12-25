@@ -281,7 +281,9 @@ export function createThreadmapServer({
           let result = send ? await syncThread(cli, args, signal)
             : sync ? await syncThread(library, { id: args.id }, signal)
             : await run(library,run===listCatalog?{}:args,signal)
-          if (run === listCatalog && !helper && candidates === cliCandidates && !libraryCLI)
+          // The paired Windows host supplies its own absolute CLI candidates.
+          // Both desktop hosts can use the same local-only membership fallback.
+          if (run === listCatalog && !helper && (candidates === cliCandidates || windowKey) && !libraryCLI)
             result = await desktopCatalog(result)
           return json(res,200,result)
         } catch (err) {

@@ -75,6 +75,13 @@ try {
     document.addEventListener('securitypolicyviolation', (e) =>
       console.error('Unexpected policy violation', e.violatedDirective, e.blockedURI, e.lineNumber),
     )
+    const createUrl = URL.createObjectURL.bind(URL)
+    window.mediaSizes = new Map()
+    URL.createObjectURL = (blob) => {
+      const url = createUrl(blob)
+      window.mediaSizes.set(url, blob.size)
+      return url
+    }
     window.bridgeCalls = []
     window.chrome.webview = { postMessage: (s) => window.bridgeCalls.push(s) }
     window.renderCount = 0
@@ -232,6 +239,51 @@ try {
   await role('移除自定义背景').click()
   await el('.scene-art img').waitFor({ state: 'detached' })
   console.log('PASS photo, invalid file rollback, persistence, remove, no scene covering chat')
+  // Exercise profiles that reject Blob records, including a quota failure
+  // after the first 4 MiB has already been queued for persistence.
+  const rejectBlobs = (failLast) =>
+    page.evaluate((fail) => {
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (this.name === 'local-media') {
+          if (value instanceof Blob)
+            throw new DOMException('Byte records required', 'DataCloneError')
+          if (fail && key === 1)
+            throw new DOMException('Simulated full drive', 'QuotaExceededError')
+        }
+        return put.call(this, value, key)
+      }
+    }, failLast)
+  const padded = async (file) => ({
+    name: 'test.png',
+    mimeType: 'image/png',
+    buffer: Buffer.concat([await readFile(file), Buffer.alloc(4 * 1024 * 1024)]),
+  })
+  const bytesOnScreen = () =>
+    el('.scene-art img').evaluate(async (img) => {
+      await img.decode()
+      return window.mediaSizes.get(img.src)
+    })
+  await rejectBlobs(false)
+  const saved = await padded('public/themes/prism.png')
+  await upload.setInputFiles(saved)
+  await el('.scene-art img').waitFor()
+  await page.reload()
+  await enter()
+  assert.equal(await bytesOnScreen(), saved.buffer.length)
+  await trigger.click()
+  await rejectBlobs(true)
+  await upload.setInputFiles(await padded('public/themes/pine.png'))
+  await el('.look-note').filter({ hasText: '无法保存' }).waitFor()
+  await page.reload()
+  await enter()
+  assert.equal(await bytesOnScreen(), saved.buffer.length)
+  await trigger.click()
+  await role('移除自定义背景').click()
+  await el('.scene-art img').waitFor({ state: 'detached' })
+  console.log(
+    'PASS segmented media reload and preserving the old image after an interrupted replacement',
+  )
   if (process.env.XUTU_TEST_MP4) {
     const buf = await readFile(process.env.XUTU_TEST_MP4)
     await upload.setInputFiles({ name: 'local.mp4', mimeType: 'video/mp4', buffer: buf })

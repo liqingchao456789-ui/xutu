@@ -372,7 +372,7 @@ async function testInterop() {
   )
 }
 async function testProject() {
-  const { syncThread, listCatalog } = await import('../../codex-library.mjs')
+  const { createThreadmapServer } = await import('../../server.mjs')
   const title = '会话画布测试项目'
   const { project } = await rpcProcess(
     (rpc) =>
@@ -383,19 +383,40 @@ async function testProject() {
       }),
     true,
   )
-  const catalog = () => listCatalog(exe, {}, AbortSignal.timeout(24000))
-  const first = await catalog()
-  assert.equal(first.projects.find((p) => p.id === project.id)?.name, title)
-  const made = (
-    await syncThread(exe, { projectId: project.id, prompt: prompts[0] }, AbortSignal.timeout(24000))
-  ).thread
-  assert.deepEqual(made.messages, expected.slice(0, 2))
-  assert.equal((await catalog()).threads.find((t) => t.id === made.id)?.projectId, project.id)
-  assert.equal(await ask(made.id, prompts[1]), made.id)
-  assert.deepEqual(
-    (await syncThread(exe, { id: made.id }, AbortSignal.timeout(24000))).thread.messages,
-    expected,
-  )
+  const windowKey = crypto.randomUUID()
+  const app = createThreadmapServer({ candidates: [exe], windowKey })
+  app.listen(0, '127.0.0.1')
+  await once(app, 'listening')
+  try {
+    const origin = 'http://127.0.0.1:' + app.address().port
+    const headers = { 'X-Xutu-Window': windowKey }
+    const status = await (await fetch(origin + '/api/status', { headers })).json()
+    assert.equal(status.codex, true, 'Expected native CLI with compatible text-only settings')
+    const post = async (endpoint, data = {}) => {
+      const r = await fetch(origin + '/api/codex/' + endpoint, {
+        method: 'POST',
+        headers: { ...headers, origin, 'x-threadmap': '1', 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+        signal: AbortSignal.timeout(24000),
+      })
+      const json = await r.json()
+      assert.equal(r.status, 200, endpoint + ' ' + (json.error || ''))
+      return json
+    }
+    const first = await post('catalog')
+    assert.equal(first.projects.find((p) => p.id === project.id)?.name, title)
+    const made = (await post('turn', { projectId: project.id, prompt: prompts[0] })).thread
+    assert.deepEqual(made.messages, expected.slice(0, 2))
+    assert.equal(
+      (await post('catalog')).threads.find((t) => t.id === made.id)?.projectId,
+      project.id,
+    )
+    assert.equal(await ask(made.id, prompts[1]), made.id)
+    assert.deepEqual((await post('sync', { id: made.id })).thread.messages, expected)
+  } finally {
+    app.close()
+    app.closeAllConnections()
+  }
   validateRequests()
   console.log(
     'PASS project discovery, first message in an empty project, same thread, upstream context and native reply',

@@ -56,9 +56,14 @@ export function selectTheme(mode: ThemeMode, layout: Layout = 'studio') {
   configure({ mode })
 }
 
-// A separate single-record database. Neither the file name nor a blob URL
-// belongs in the project, its backups, the sync model or a request to Codex.
-function backgroundFile(op: 'read' | 'write' | 'remove', value?: Blob) {
+// One local media item per profile, independent of project backups and sync.
+// The normal path stores a Blob. Some WebKit profiles cannot persist Blobs.
+// Store bounded byte segments there, committing all segments in one transaction
+// so a failed replacement can never erase the previous background.
+const chunkBytes = 4 * 1024 * 1024
+const maxBytes = 256 * 1024 * 1024
+type Segments = { type: string; parts: ArrayBuffer[] }
+function backgroundFile(op: 'read' | 'write' | 'remove', value?: Blob | Segments) {
   return new Promise<Blob | undefined>((resolve, reject) => {
     const req = indexedDB.open('xutu-appearance', 1)
     req.onupgradeneeded = () => req.result.createObjectStore('local-media')
@@ -66,18 +71,54 @@ function backgroundFile(op: 'read' | 'write' | 'remove', value?: Blob) {
     req.onblocked = () => reject(Error('Storage busy'))
     req.onsuccess = () => {
       const db = req.result
+      let tx: IDBTransaction | undefined
+      let result: Blob | undefined
       try {
-        const tx = db.transaction('local-media', op === 'read' ? 'readonly' : 'readwrite')
+        tx = db.transaction('local-media', op === 'read' ? 'readonly' : 'readwrite')
         const store = tx.objectStore('local-media')
-        const item =
-          op === 'read'
-            ? store.get('background')
-            : op === 'write'
-              ? store.put(value, 'background')
-              : store.delete('background')
-        tx.oncomplete = () => resolve(op === 'read' ? (item.result as Blob | undefined) : undefined)
-        tx.onabort = () => reject(tx.error)
+        tx.oncomplete = () => resolve(result)
+        tx.onabort = () => reject(tx?.error ?? Error('Storage aborted'))
+        if (op === 'read') {
+          const item = store.get('background')
+          item.onsuccess = () => {
+            const media = item.result
+            if (!media || media instanceof Blob) {
+              result = media
+              return
+            }
+            const { count, type } = media
+            if (
+              !Number.isInteger(count) ||
+              count < 1 ||
+              count > maxBytes / chunkBytes ||
+              !mediaKind(type)
+            ) {
+              tx?.abort()
+              return
+            }
+            const all = store.getAll(IDBKeyRange.bound(0, count - 1), count)
+            all.onsuccess = () => {
+              const parts = all.result
+              if (
+                parts.length !== count ||
+                !parts.every((p) => p instanceof ArrayBuffer && p.byteLength <= chunkBytes)
+              ) {
+                tx?.abort()
+                return
+              }
+              result = new Blob(parts, { type })
+            }
+          }
+        } else {
+          store.clear()
+          if (value instanceof Blob) store.put(value, 'background')
+          else if (value) {
+            store.put({ type: value.type, count: value.parts.length }, 'background')
+            value.parts.forEach((part, i) => store.put(part, i))
+          }
+        }
       } catch (err) {
+        tx?.abort()
         reject(err)
       } finally {
         db.close()
@@ -85,6 +126,25 @@ function backgroundFile(op: 'read' | 'write' | 'remove', value?: Blob) {
     }
   })
 }
+
+async function writeBackground(blob: Blob) {
+  // WKWebView can leave a Blob transaction pending indefinitely. Do not wait
+  // for that failure in the native Mac window, even for a one-pixel image.
+  if (!('webkit' in window)) {
+    try {
+      await backgroundFile('write', blob)
+      return
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name === 'QuotaExceededError') throw error
+    }
+  }
+  const parts: ArrayBuffer[] = []
+  for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+    parts.push(await blob.slice(offset, offset + chunkBytes).arrayBuffer())
+  }
+  await backgroundFile('write', { type: blob.type, parts })
+}
+
 let request = 0
 if (codexView) {
   const ticket = request
@@ -138,7 +198,7 @@ export async function replaceBackground(file?: File) {
     appearance.setState({ message: '请选择 JPG、PNG、GIF、WebP 等图片或 MP4、WebM 等视频。' })
     return
   }
-  if (file && file.size > 256 * 1024 * 1024) {
+  if (file && file.size > maxBytes) {
     appearance.setState({ message: '这个文件超过 256 MB，请换一张图片或剪短视频。' })
     return
   }
@@ -150,7 +210,8 @@ export async function replaceBackground(file?: File) {
     const blob = file?.slice(0, file.size, file.type)
     if (blob) await verify(blob, kind === 'video')
     checked = true
-    await backgroundFile(blob ? 'write' : 'remove', blob)
+    if (blob) await writeBackground(blob)
+    else await backgroundFile('remove')
     appearance.setState({ media: blob })
     if (blob && appearance.getState().settings.mode === 'classic') selectTheme('system')
     configure({
