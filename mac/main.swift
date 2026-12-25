@@ -54,7 +54,12 @@ final class App: NSObject, NSApplicationDelegate {
                                      userInfo: nil, repeats: true)
         timer?.tolerance = 0.04
         refresh()
-        connect()
+        // Initialize WebKit out of view. The page waits for visibility before
+        // discovering the local catalog. No input focus is taken at launch.
+        let window = CanvasWindow()
+        if let target { window.setFrame(target, display: false) }
+        canvas = window
+        connect(preload: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -100,11 +105,11 @@ final class App: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
     }
 
-    private func connect() {
+    private func connect(preload: Bool = false) {
         Task {
             let error = await service.connect()
             notice.title = error ?? "叙图画布 · 本机服务已连接"
-            if canvas?.isVisible == true { canvas?.loadCanvas(error: error) }
+            if preload || canvas?.isVisible == true { canvas?.loadCanvas(error: error) }
         }
     }
 
@@ -119,8 +124,12 @@ final class App: NSObject, NSApplicationDelegate {
             // A nonactivating button can leave keyboard focus with Codex. Keep
             // the canvas in place for this host, without repeatedly asking for
             // focus. Clicking into the WebView then makes it the key window.
-            if let host, front == host, let target = hostWindow(of: host), target.id == activeWindow {
-                if canvas.frame != target.frame { canvas.setFrame(target.frame, display: true) }
+            if let host, front == host, !host.isHidden, !host.isTerminated {
+                // AppKit may temporarily replace the covered main window
+                // with a transient window. Never follow that dialog.
+                if let target = hostWindow(of: host), target.id == activeWindow {
+                    if canvas.frame != target.frame { canvas.setFrame(target.frame, display: true) }
+                }
                 if canvas.level != .floating { canvas.level = .floating }
                 return
             }
@@ -168,16 +177,17 @@ final class App: NSObject, NSApplicationDelegate {
               let current = hostWindow(of: host) else { return }
         activeWindow = current.id
         panel.orderOut(nil)
+        // Ask once, during the click, before the first WebKit initialization.
+        openingUntil = ProcessInfo.processInfo.systemUptime + 2
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
         let window = canvas ?? CanvasWindow()
         canvas = window
         window.onReturn = { [weak self] url in self?.returnToHost(url) }
         window.onRetry = { [weak self] in self?.connect() }
         window.setFrame(current.frame, display: true)
         window.hidesOnDeactivate = false
-        openingUntil = ProcessInfo.processInfo.systemUptime + 0.8
         goBack.isHidden = false
         window.level = .floating
-        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
         window.makeKeyAndOrderFront(nil)
         connect()
     }
