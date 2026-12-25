@@ -1,0 +1,146 @@
+[
+  {
+    "project_id": "g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project_name": "社区书展",
+    "title": "展览动线",
+    "conversation_id": "example-xutu-0",
+    "current_node": "example-0-assistant",
+    "mapping": {
+      "start": {
+        "id": "start",
+        "parent": null,
+        "message": null
+      },
+      "example-0-user": {
+        "id": "example-0-user",
+        "parent": "start",
+        "message": {
+          "id": "example-0-user",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1751000000,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "观众从哪里开始参观？"
+            ]
+          }
+        }
+      },
+      "example-0-assistant": {
+        "id": "example-0-assistant",
+        "parent": "example-0-user",
+        "message": {
+          "id": "example-0-assistant",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1751000000,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "从街区旧地图入场，经过照片墙，再到口述史听音区。"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "project_id": "g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project_name": "社区书展",
+    "title": "展签文案",
+    "conversation_id": "example-xutu-1",
+    "current_node": "example-1-assistant",
+    "mapping": {
+      "start": {
+        "id": "start",
+        "parent": null,
+        "message": null
+      },
+      "example-1-user": {
+        "id": "example-1-user",
+        "parent": "start",
+        "message": {
+          "id": "example-1-user",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1751000001,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "照片下面配多少文字？"
+            ]
+          }
+        }
+      },
+      "example-1-assistant": {
+        "id": "example-1-assistant",
+        "parent": "example-1-user",
+        "message": {
+          "id": "example-1-assistant",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1751000001,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "用一句居民回忆开头，末尾注明拍摄年份和街道。"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "project_id": "g-p-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "project_name": "书店月刊",
+    "title": "下月征稿计划",
+    "conversation_id": "example-xutu-2",
+    "current_node": "example-2-assistant",
+    "mapping": {
+      "start": {
+        "id": "start",
+        "parent": null,
+        "message": null
+      },
+      "example-2-user": {
+        "id": "example-2-user",
+        "parent": "start",
+        "message": {
+          "id": "example-2-user",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1751000002,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "下月专栏征集什么主题？"
+            ]
+          }
+        }
+      },
+      "example-2-assistant": {
+        "id": "example-2-assistant",
+        "parent": "example-2-user",
+        "message": {
+          "id": "example-2-assistant",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1751000002,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "征集一段与老街和雨天有关的记忆。"
+            ]
+          }
+        }
+      }
+    }
+  }
+]

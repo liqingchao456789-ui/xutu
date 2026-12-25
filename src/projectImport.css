@@ -1,0 +1,42 @@
+.import-source-note,
+.import-note {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.import-row-status {
+  flex: none;
+}
+.import-plan {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 12px;
+  background: var(--plane);
+  border-radius: 6px;
+}
+.import-plan strong {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 540;
+}
+
+.stack.import-panel {
+  gap: 12px;
+}
+.import-panel .field {
+  min-width: 0;
+}
+.import-panel .field select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.import-target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 10px;
+}
+.import-panel .actions {
+  margin-top: 0;
+}

@@ -1,0 +1,117 @@
+/* Keep React Flow's measured handle centres stable. The transparent hit area
+   grows as the viewport zooms out, but stays narrower than the gap between cards. */
+.mapBox {
+  --blocked: #ba3829;
+}
+.graph .mapBox {
+  --blocked: #ff9285;
+}
+.mapBox .card .react-flow__handle {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: crosshair;
+  -webkit-touch-callout: none;
+}
+.mapBox .react-flow__handle svg {
+  pointer-events: none;
+}
+.mapBox .react-flow__handle::before {
+  content: '';
+  position: absolute;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+@media (any-pointer: coarse) {
+  .mapBox .react-flow__handle::before {
+    width: min(84px, calc(var(--hit) * 1.4));
+    height: min(112px, calc(var(--hit) * 1.4));
+  }
+}
+.mapBox .card .react-flow__handle-left {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.mapBox.overview .card .react-flow__handle-left {
+  width: 21px;
+  height: 21px;
+}
+.mapBox.overview .react-flow__handle-left svg {
+  width: 17px;
+  height: 17px;
+}
+.mapBox .card:hover .react-flow__handle,
+.mapBox.linking .link-from .react-flow__handle.connectingfrom,
+.mapBox.linking .link-ready .react-flow__handle {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+}
+.mapBox.linking .link-from .card {
+  border-color: var(--accent);
+}
+.mapBox.linking .card {
+  cursor: crosshair;
+}
+.mapBox.linking .link-ready .card,
+.mapBox.linking .link-invalid .card {
+  --signal: var(--accent);
+  border-color: var(--signal);
+  box-shadow:
+    0 0 0 2px var(--signal),
+    0 0 0 8px color-mix(in srgb, var(--signal) 14%, transparent);
+}
+.mapBox.linking .link-invalid .card {
+  --signal: var(--blocked);
+  cursor: not-allowed;
+}
+.mapBox.linking .link-invalid .react-flow__handle {
+  background: var(--blocked);
+  border-color: var(--blocked);
+  color: var(--paper);
+}
+.mapBox.linking .card button {
+  pointer-events: none;
+}
+/* The inspector reappears in the same location after release. Put feedback in
+   the existing bottom strip instead of making the pointer chase a popover. */
+.mapBox.linking :is(.inherit-panel, .selection, .tools, .canvas-actions, .react-flow__minimap) {
+  visibility: hidden;
+}
+.link-hint {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: 0;
+  height: 37px;
+  z-index: 5;
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.link-hint span {
+  min-width: 0;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-hint b {
+  color: var(--accent);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.link-hint.warning b {
+  color: var(--blocked);
+}

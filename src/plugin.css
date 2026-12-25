@@ -1,0 +1,62 @@
+.app:has(.plugin-actions) {
+  padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+}
+.plugin-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.plugin-actions button {
+  padding: 7px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.plugin-actions .prepare {
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.plugin-actions .unpin {
+  color: var(--accent);
+}
+.host-local {
+  padding: 8px 10px;
+  color: var(--pale);
+  display: block;
+  font-size: 11px;
+}
+@media (max-width: 1250px) {
+  .plugin-actions button span {
+    display: none;
+  }
+  .plugin-actions .prepare span {
+    display: inline;
+  }
+}
+@media (max-width: 880px) {
+  .plugin-actions .prepare span {
+    display: none;
+  }
+  header:has(.plugin-actions) .layout-switch {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  header:has(.plugin-actions) .view-switch,
+  header:has(.plugin-actions) .add {
+    display: none;
+  }
+  .plugin-actions {
+    gap: 0;
+  }
+  .plugin-actions button {
+    padding: 7px 6px;
+  }
+  header:has(.plugin-actions) .title-btn span {
+    max-width: 16vw;
+  }
+  header:has(.plugin-actions) .back-map {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 3px;
+  }
+}

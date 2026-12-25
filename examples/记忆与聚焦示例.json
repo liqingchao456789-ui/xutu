@@ -1,0 +1,367 @@
+{
+  "type": "xutu-canvas",
+  "folded": [
+    "C"
+  ],
+  "version": 1,
+  "data": {
+    "nodes": [
+      {
+        "id": "root",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "topic": "街区口述史",
+          "projectId": "A",
+          "projectRoot": true,
+          "brief": "整理老城街巷的口述记录，为社区展览准备资料。"
+        }
+      },
+      {
+        "id": "AX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 0
+        },
+        "data": {
+          "topic": "居民访谈",
+          "projectId": "A",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "AY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 0
+        },
+        "data": {
+          "topic": "照片与录音归档",
+          "projectId": "A",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "29g5AF2V5ogUrNCqrRh2E",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 276
+        },
+        "data": {
+          "topic": "社区书展",
+          "projectId": "B",
+          "projectRoot": true,
+          "brief": "在社区书店策划一场主题为「住过的街道」的小型展览。"
+        }
+      },
+      {
+        "id": "BX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 276
+        },
+        "data": {
+          "topic": "展览动线",
+          "projectId": "B",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "BY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 276
+        },
+        "data": {
+          "topic": "展签文案",
+          "projectId": "B",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "41pmL_0Knlfzbez_AAKOb",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 552
+        },
+        "data": {
+          "topic": "书店月刊",
+          "projectId": "C",
+          "projectRoot": true,
+          "brief": "每月的读者来信、活动记录和新书推荐。"
+        }
+      },
+      {
+        "id": "CX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 552
+        },
+        "data": {
+          "topic": "征稿计划",
+          "projectId": "C",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "CY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 552
+        },
+        "data": {
+          "topic": "版面草案",
+          "projectId": "C",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "rVvkiXZQGD7tkuU7znJ0U",
+        "type": "chat",
+        "position": {
+          "x": 1161.8485757121439,
+          "y": -9.601199400299862
+        },
+        "data": {
+          "topic": "梧桐巷的雨天",
+          "projectId": "A",
+          "memory": {
+            "text": "三位老住户都记得，雨天会去巷口的修伞铺躲雨。",
+            "sourceId": "AX",
+            "sourceTitle": "居民访谈",
+            "sourceProject": "街区口述史",
+            "sourceMessageId": "AXM3"
+          },
+          "created": 1798117163109
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "AE1",
+        "source": "root",
+        "target": "AX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "AE2",
+        "source": "AX",
+        "target": "AY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "BE1",
+        "source": "29g5AF2V5ogUrNCqrRh2E",
+        "target": "BX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "BE2",
+        "source": "BX",
+        "target": "BY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "CE1",
+        "source": "41pmL_0Knlfzbez_AAKOb",
+        "target": "CX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "CE2",
+        "source": "CX",
+        "target": "CY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "OHha2z_Z4OpiPKFv4Y9mD",
+        "source": "rVvkiXZQGD7tkuU7znJ0U",
+        "target": "BY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      }
+    ],
+    "conversations": {
+      "root": {
+        "nodeId": "root",
+        "messages": []
+      },
+      "AX": {
+        "nodeId": "AX",
+        "messages": [
+          {
+            "id": "AXM0",
+            "role": "user",
+            "content": "哪条街最值得追访？",
+            "timestamp": 1000
+          },
+          {
+            "id": "AXM1",
+            "role": "assistant",
+            "content": "受访者都提到了梧桐巷。",
+            "timestamp": 1001
+          },
+          {
+            "id": "AXM2",
+            "role": "user",
+            "content": "大家记得哪些细节？",
+            "timestamp": 1002
+          },
+          {
+            "id": "AXM3",
+            "role": "assistant",
+            "content": "三位老住户都记得，雨天会去巷口的修伞铺躲雨。铺子门口挂着一串修好的伞，熟客路过就能认出自家那一把。",
+            "timestamp": 1003
+          },
+          {
+            "id": "AXM4",
+            "role": "user",
+            "content": "给这段口述拟个小标题。",
+            "timestamp": 1008
+          },
+          {
+            "id": "AXM5",
+            "role": "assistant",
+            "content": "**梧桐巷的雨天**\n\n从一把修好的伞讲起，接上老住户记忆里那间可以避雨的小铺。",
+            "timestamp": 1011
+          }
+        ]
+      },
+      "AY": {
+        "nodeId": "AY",
+        "messages": [
+          {
+            "id": "AYM0",
+            "role": "user",
+            "content": "给旧照片写个文件名规则。",
+            "timestamp": 1000
+          },
+          {
+            "id": "AYM1",
+            "role": "assistant",
+            "content": "按街道、年份和受访者编号归档，保留原始录音。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "29g5AF2V5ogUrNCqrRh2E": {
+        "nodeId": "29g5AF2V5ogUrNCqrRh2E",
+        "messages": []
+      },
+      "BX": {
+        "nodeId": "BX",
+        "messages": [
+          {
+            "id": "BXM0",
+            "role": "user",
+            "content": "展厅从哪里开始？",
+            "timestamp": 1000
+          },
+          {
+            "id": "BXM1",
+            "role": "assistant",
+            "content": "先看街区旧地图，再走到梧桐巷的照片墙前。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "BY": {
+        "nodeId": "BY",
+        "messages": [
+          {
+            "id": "BYM0",
+            "role": "user",
+            "content": "展签怎么写？",
+            "timestamp": 1000
+          },
+          {
+            "id": "BYM1",
+            "role": "assistant",
+            "content": "用一段具体的街坊回忆开头，再配原址和拍摄年份。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "41pmL_0Knlfzbez_AAKOb": {
+        "nodeId": "41pmL_0Knlfzbez_AAKOb",
+        "messages": []
+      },
+      "CX": {
+        "nodeId": "CX",
+        "messages": [
+          {
+            "id": "CXM0",
+            "role": "user",
+            "content": "本期征集什么？",
+            "timestamp": 1000
+          },
+          {
+            "id": "CXM1",
+            "role": "assistant",
+            "content": "街坊的旧物。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "CY": {
+        "nodeId": "CY",
+        "messages": [
+          {
+            "id": "CYM0",
+            "role": "user",
+            "content": "需要几版？",
+            "timestamp": 1000
+          },
+          {
+            "id": "CYM1",
+            "role": "assistant",
+            "content": "八个版面。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "rVvkiXZQGD7tkuU7znJ0U": {
+        "nodeId": "rVvkiXZQGD7tkuU7znJ0U",
+        "messages": []
+      }
+    }
+  }
+}

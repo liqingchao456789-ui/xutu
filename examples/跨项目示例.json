@@ -1,0 +1,331 @@
+{
+  "type": "xutu-canvas",
+  "folded": [
+    "C"
+  ],
+  "version": 1,
+  "data": {
+    "nodes": [
+      {
+        "id": "root",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "topic": "街区口述史",
+          "projectId": "A",
+          "projectRoot": true,
+          "brief": "整理老城街巷的口述记录，为社区展览准备资料。"
+        }
+      },
+      {
+        "id": "AX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 0
+        },
+        "data": {
+          "topic": "居民访谈",
+          "projectId": "A",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "AY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 0
+        },
+        "data": {
+          "topic": "照片与录音归档",
+          "projectId": "A",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "nOS5L0Lw_I8GO0lz6EY4P",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 276
+        },
+        "data": {
+          "topic": "社区书展",
+          "projectId": "B",
+          "projectRoot": true,
+          "brief": "在社区书店策划一场主题为「住过的街道」的小型展览。"
+        }
+      },
+      {
+        "id": "BX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 276
+        },
+        "data": {
+          "topic": "展览动线",
+          "projectId": "B",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "BY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 276
+        },
+        "data": {
+          "topic": "展签文案",
+          "projectId": "B",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "YTvXBYyYsRxdrWsIv1u8P",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 552
+        },
+        "data": {
+          "topic": "书店月刊",
+          "projectId": "C",
+          "projectRoot": true,
+          "brief": "每月的读者来信、活动记录和新书推荐。"
+        }
+      },
+      {
+        "id": "CX",
+        "type": "chat",
+        "position": {
+          "x": 395,
+          "y": 552
+        },
+        "data": {
+          "topic": "征稿计划",
+          "projectId": "C",
+          "projectRoot": false
+        }
+      },
+      {
+        "id": "CY",
+        "type": "chat",
+        "position": {
+          "x": 790,
+          "y": 552
+        },
+        "data": {
+          "topic": "版面草案",
+          "projectId": "C",
+          "projectRoot": false
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "AE1",
+        "source": "root",
+        "target": "AX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "AE2",
+        "source": "AX",
+        "target": "AY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "BE1",
+        "source": "nOS5L0Lw_I8GO0lz6EY4P",
+        "target": "BX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "BE2",
+        "source": "BX",
+        "target": "BY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "CE1",
+        "source": "YTvXBYyYsRxdrWsIv1u8P",
+        "target": "CX",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "CE2",
+        "source": "CX",
+        "target": "CY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "HhE5uYCWP1avkOu7mv2rM",
+        "source": "AX",
+        "target": "BY",
+        "type": "topic",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      }
+    ],
+    "conversations": {
+      "root": {
+        "nodeId": "root",
+        "messages": []
+      },
+      "AX": {
+        "nodeId": "AX",
+        "messages": [
+          {
+            "id": "AXM0",
+            "role": "user",
+            "content": "哪条街最值得追访？",
+            "timestamp": 1000
+          },
+          {
+            "id": "AXM1",
+            "role": "assistant",
+            "content": "受访者都提到了梧桐巷。",
+            "timestamp": 1001
+          },
+          {
+            "id": "AXM2",
+            "role": "user",
+            "content": "大家记得哪些细节？",
+            "timestamp": 1002
+          },
+          {
+            "id": "AXM3",
+            "role": "assistant",
+            "content": "三位老住户都记得，雨天会去巷口的修伞铺躲雨。",
+            "timestamp": 1003
+          }
+        ]
+      },
+      "AY": {
+        "nodeId": "AY",
+        "messages": [
+          {
+            "id": "AYM0",
+            "role": "user",
+            "content": "给旧照片写个文件名规则。",
+            "timestamp": 1000
+          },
+          {
+            "id": "AYM1",
+            "role": "assistant",
+            "content": "按街道、年份和受访者编号归档，保留原始录音。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "nOS5L0Lw_I8GO0lz6EY4P": {
+        "nodeId": "nOS5L0Lw_I8GO0lz6EY4P",
+        "messages": []
+      },
+      "BX": {
+        "nodeId": "BX",
+        "messages": [
+          {
+            "id": "BXM0",
+            "role": "user",
+            "content": "展厅从哪里开始？",
+            "timestamp": 1000
+          },
+          {
+            "id": "BXM1",
+            "role": "assistant",
+            "content": "先看街区旧地图，再走到梧桐巷的照片墙前。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "BY": {
+        "nodeId": "BY",
+        "messages": [
+          {
+            "id": "BYM0",
+            "role": "user",
+            "content": "展签怎么写？",
+            "timestamp": 1000
+          },
+          {
+            "id": "BYM1",
+            "role": "assistant",
+            "content": "用一段具体的街坊回忆开头，再配原址和拍摄年份。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "YTvXBYyYsRxdrWsIv1u8P": {
+        "nodeId": "YTvXBYyYsRxdrWsIv1u8P",
+        "messages": []
+      },
+      "CX": {
+        "nodeId": "CX",
+        "messages": [
+          {
+            "id": "CXM0",
+            "role": "user",
+            "content": "本期征集什么？",
+            "timestamp": 1000
+          },
+          {
+            "id": "CXM1",
+            "role": "assistant",
+            "content": "街坊的旧物。",
+            "timestamp": 1001
+          }
+        ]
+      },
+      "CY": {
+        "nodeId": "CY",
+        "messages": [
+          {
+            "id": "CYM0",
+            "role": "user",
+            "content": "需要几版？",
+            "timestamp": 1000
+          },
+          {
+            "id": "CYM1",
+            "role": "assistant",
+            "content": "八个版面。",
+            "timestamp": 1001
+          }
+        ]
+      }
+    }
+  }
+}

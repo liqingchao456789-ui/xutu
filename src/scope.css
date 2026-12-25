@@ -1,0 +1,122 @@
+.source-menu .scope-title,
+.off-line .scope-title,
+.source-item .scope-title,
+.memory-target .scope-title {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  margin-left: 0;
+  text-align: left;
+  color: inherit;
+  font-size: inherit;
+}
+.scope-title b,
+.scope-title em {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-style: normal;
+}
+.scope-title small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+.source-item details[open] .scope-title svg,
+.source-item details[open] .memory-open svg {
+  transform: none;
+}
+.scope-title small svg,
+.source-item summary .scope-title svg {
+  flex: none;
+  color: inherit;
+}
+.scope-title small svg + svg {
+  margin-left: 4px;
+}
+.scope-notice {
+  overflow-wrap: anywhere;
+}
+.relations button:only-child {
+  grid-column: 1 / -1;
+}
+.inspect-head .scope-focus,
+.source-item .memory-open {
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 5px;
+  gap: 4px;
+}
+.inspect-head .scope-focus svg {
+  color: inherit;
+}
+.inspect-head .scope-focus[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.source-item .memory-open {
+  color: var(--accent);
+  margin-left: 12px;
+}
+.memory-details .memory-label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+}
+.memory-details .memory-copy {
+  margin: 9px 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--nav);
+  white-space: pre-wrap;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  max-height: min(28dvh, 235px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.memory-details .memory-origin {
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.memory-details .smallnote {
+  margin: 5px 0 12px;
+}
+.memory-details .summaryline {
+  margin-top: 9px;
+}
+.memory-details .memory-target {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 3px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.memory-target b {
+  font-weight: 500;
+}
+.memory-target > small,
+.memory-target > svg {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.inspect-actions .memory-edit {
+  margin-left: auto;
+}
+.inherit-panel .inspect-actions:has(.memory-edit) button {
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: 12px;
+}

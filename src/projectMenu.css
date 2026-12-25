@@ -1,0 +1,38 @@
+.project-popup.menu-parent {
+  position: fixed;
+  z-index: 30;
+  width: min(204px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 6px 28px #1217271c,
+    0 1px 3px #12172712;
+  border-radius: 9px;
+  padding: 5px;
+}
+.project-popup p {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 5px 10px 7px;
+  color: var(--muted);
+}
+.project-popup button {
+  width: 100%;
+  padding: 8px 10px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.project-popup svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.project-popup button:focus-visible {
+  outline-offset: -2px;
+  outline-width: 1px;
+}

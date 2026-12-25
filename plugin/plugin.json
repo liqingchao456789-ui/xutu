@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "xutu",
+  "version": "1.6.0",
+  "description": "在本地画布整理自己导出的 ChatGPT 会话，沿连线选择上下文，并预览准备带回对话的内容。",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "叙图",
+        "shortDescription": "用多项目画布整理对话与记忆",
+        "category": "Productivity",
+        "defaultPrompt": ["打开叙图画布"]
+      }
+    }
+  }
+}

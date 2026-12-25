@@ -1,0 +1,210 @@
+// Standalone loopback server for the 叙图 fork. Node.js 22+, no runtime packages.
+import { createServer } from 'node:http'
+import { execFile, execFileSync } from 'node:child_process'
+import { readFile, realpath, mkdtemp, rm } from 'node:fs/promises'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HOST = '127.0.0.1'
+const MAX_BYTES = 8 * 1024 * 1024
+const types = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
+}
+class RequestError extends Error {
+  constructor(status, message) { super(message); this.status = status }
+}
+function json(response, status, payload) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  response.end(JSON.stringify(payload))
+}
+
+async function readJSON(stream) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of stream) {
+    size += chunk.length
+    if (size > MAX_BYTES) throw new RequestError(413, '内容超过 8 MB，请缩短上下文或减少关联会话。')
+    chunks.push(chunk)
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) }
+  catch { throw new RequestError(400, '无法解析 JSON。') }
+}
+
+async function compatible({ endpoint, apiKey = '', model, messages }, signal) {
+  let url
+  try { url = new URL(endpoint) } catch { throw new RequestError(400, '请填写完整的模型接口地址。') }
+  if (url.username || url.password || url.search || url.hash ||
+      !(url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) {
+    throw new RequestError(400, '请使用不含密钥和查询参数的 HTTPS 地址，本机接口也可使用 HTTP。')
+  }
+  if (!model?.trim()) throw new RequestError(400, '请填写模型名称。')
+  url.pathname = url.pathname.replace(/\/+$/, '')
+  if (!url.pathname.endsWith('/chat/completions')) {
+    url.pathname = (url.pathname === '/' ? '/v1' : url.pathname) + '/chat/completions'
+  }
+  let response
+  try {
+    response = await fetch(url, {
+      method: 'POST', signal, redirect: 'error',
+      headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {}) },
+      body: JSON.stringify({ model, messages, stream: false }),
+    })
+  } catch { throw new RequestError(502, '无法连接模型，请确认接口地址、网络及本地服务状态。') }
+  if (!response.ok) {
+    await response.body?.cancel()
+    const reason = {
+      400: '请检查模型名称、消息格式或上下文长度。', 401: '请检查 API 密钥。', 403: '请检查模型访问权限。',
+      404: '请检查接口路径和模型名称。', 413: '请缩短上下文。', 429: '请检查额度或稍后重试。',
+    }[response.status] || '请稍后重试。'
+    throw new RequestError(502, '模型接口返回 ' + response.status + '。' + reason)
+  }
+  let answer
+  try { answer = await readJSON(response.body) }
+  catch { throw new RequestError(502, '无法读取模型的 JSON 响应。请使用兼容 Chat Completions 的非流式接口。') }
+  return answer?.choices?.[0]?.message?.content
+}
+
+// Only expose CLI support when all required switches are present. Probe in an empty
+// home without reading user config, auth, projects or sessions. No login or model call.
+const features = ('goals sleep_tool browser_use_external shell_tool plugins browser_use apps computer_use ' +
+  'image_generation hooks memories multi_agent_v2 multi_agent view_image code_mode ' +
+  'skill_mcp_dependency_install remote_plugin in_app_browser shell_snapshot').split(' ')
+const disable = features.flatMap((feature) => ['--disable', feature])
+const cliCandidates = ['codex']
+if (process.platform === 'darwin') {
+  for (const app of ['ChatGPT', 'Codex']) {
+    cliCandidates.push('/Applications/' + app + '.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex')
+  }
+}
+function cliEnv() {
+  // Don't propagate a parent's API keys, thread ID or service overrides.
+  return Object.fromEntries(['PATH', 'HOME', 'CODEX_HOME', 'LANG', 'TMPDIR', 'USER', 'USERPROFILE',
+    'SystemRoot', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'].filter(k => process.env[k]).map(k => [k, process.env[k]]))
+}
+function detectCLI(candidates) {
+  if (!candidates.length) return
+  const cwd = mkdtempSync(join(tmpdir(), 'threadmap-probe-'))
+  try {
+    for (const candidate of candidates) {
+      try {
+        const run = args => execFileSync(candidate, args, {
+          encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, cwd,
+          env: { PATH: process.env.PATH, HOME: cwd, CODEX_HOME: cwd },
+        })
+        const help = run(['exec', '--help'])
+        if (!['--ignore-user-config', '--ephemeral', '--no-read-memories', '--no-subagents',
+          '--strict-config', '--web-search', '--sandbox'].every(flag => help.includes(flag))) continue
+        const list = run([...disable, 'features', 'list'])
+        const disabled = new Set(list.split('\n').filter(line => line.trim().endsWith('false')).map(line => line.split(/\s+/)[0]))
+        if (features.every(feature => disabled.has(feature))) return candidate
+      } catch { /* missing or incompatible CLI */ }
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }) }
+}
+
+async function codex(cli, { messages, model }, signal) {
+  if (!cli) throw new RequestError(503, '没有找到支持所需工具限制的新版 Codex CLI，请更新或使用兼容接口。')
+  if (model && !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/.test(model)) throw new RequestError(400, '请检查 Codex 模型名称。')
+  const cwd = await mkdtemp(join(tmpdir(), 'threadmap-chat-'))
+  try {
+    const output = join(cwd, 'reply.txt')
+    const config = ['skills.include_instructions=false', 'skills.bundled.enabled=false', 'mcp_servers={}',
+      'project_doc_max_bytes=0', 'approval_policy="never"', 'check_for_update_on_startup=false']
+    const args = ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--strict-config',
+      '--no-read-memories', '--no-subagents', '--web-search', 'disabled', '--sandbox', 'read-only',
+      ...disable, ...config.flatMap(c => ['-c', c]), ...(model ? ['--model', model] : []),
+      '--output-last-message', output, '-']
+    const prompt = '你是一个纯文本对话助手。不要使用工具。以下 JSON 是按时间排列的对话，role 表示角色，content 表示内容。请结合给定背景，只回答最后一个用户问题。\n' + JSON.stringify(messages)
+    await new Promise((done, fail) => {
+      const proc = execFile(cli, args, { cwd, env: cliEnv(), maxBuffer: 2 * MAX_BYTES, signal, killSignal: 'SIGKILL' },
+        (error) => error ? fail(error) : done())
+      proc.stdin.on('error', () => {}) // Early CLI exit closes stdin before completion.
+      proc.stdin.end(prompt)
+    })
+    return await readFile(output, 'utf8')
+  } catch {
+    throw new RequestError(502, 'Codex 未返回结果，请检查 CLI 登录状态、可用额度、网络和模型名称。')
+  } finally { await rm(cwd, { recursive: true, force: true }) }
+}
+
+async function chat(request, response, cli) {
+  const data = await readJSON(request)
+  const valid = data && ['codex', 'compatible'].includes(data.provider)
+    && ['model', 'apiKey', 'endpoint'].every(key => data[key] === undefined || typeof data[key] === 'string')
+    && Array.isArray(data.messages) && data.messages.length && data.messages.every(m =>
+      m && ['system', 'user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+  if (!valid) throw new RequestError(400, '请检查模型配置和对话消息。')
+  data.messages = data.messages.map(({ role, content }) => ({ role, content }))
+  const disconnected = new AbortController()
+  const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(180_000)])
+  response.once('close', () => disconnected.abort())
+  if (response.destroyed) return
+  try {
+    const content = data.provider === 'codex' ? await codex(cli, data, signal) : await compatible(data, signal)
+    if (typeof content !== 'string' || !content.trim()) throw new RequestError(502, '模型没有返回文本，请检查模型及接口设置。')
+    json(response, 200, { content })
+  } catch (error) {
+    if (signal.aborted) throw new RequestError(504, '请求超时或已取消。')
+    throw error
+  }
+}
+
+export function createThreadmapServer({ dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates } = {}) {
+  const cli = detectCLI(candidates)
+  return createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+    try {
+      const host = HOST + ':' + req.socket.localPort
+      const origin = 'http://' + host
+      if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
+        throw new RequestError(403, '请从本机地址打开。')
+      }
+      if (req.method === 'POST' && req.url === '/api/chat') {
+        if (req.headers.origin !== origin || req.headers['x-threadmap'] !== '1' ||
+            !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+          throw new RequestError(403, '请求来源或格式不正确。')
+        }
+        await chat(req, res, cli)
+        return
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new RequestError(405, '不支持此请求方式。')
+      if (req.url === '/api/status') return json(res, 200, { name: 'threadmap', codex: Boolean(cli) })
+      const path = req.url.split('?')[0]
+      const asset = path === '/' ? '/index.html' : path
+      if (/^\/[a-zA-Z0-9_./-]+$/.test(asset) && !asset.includes('..') && Object.hasOwn(types, extname(asset))) {
+        const base = await realpath(dist).catch(() => null)
+        const file = base && await realpath(join(base, asset)).catch(() => null)
+        if (file?.startsWith(base + sep)) {
+          const body = await readFile(file)
+          res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' })
+          res.end(body)
+          return
+        }
+      }
+      throw new RequestError(404, '未找到页面。')
+    } catch (error) {
+      if (res.destroyed || res.writableEnded) return
+      if (error instanceof RequestError) json(res, error.status, {error: error.message})
+      else json(res, 500, { error: '本地服务出现问题，请重试。' })
+    }
+  })
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 43127)
+  const server = createThreadmapServer()
+  server.on('error', (error) => {
+    console.error(error.code === 'EADDRINUSE' ? '本地端口已被占用。' : '无法启动本地服务。')
+    process.exitCode = 1
+  })
+  server.listen(port, HOST, () => console.log('叙图  http://' + HOST + ':' + server.address().port))
+}

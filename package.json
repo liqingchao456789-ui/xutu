@@ -1,0 +1,39 @@
+{
+  "name": "xutu-threadmap",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.app.json && vite build",
+    "test": "vitest run src && node --test tests/server.test.mjs plugin/*.test.mjs",
+    "start": "node server.mjs",
+    "build:plugins": "tsc -p tsconfig.app.json && vite build --mode extension --outDir dist-extension && vite build --mode widget --outDir dist-widget && node plugin/build.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "@xyflow/react": "^12.12.1",
+    "lucide-react": "^0.577.0",
+    "nanoid": "^5.1.16",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "1.66.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12"
+  }
+}

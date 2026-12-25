@@ -1,0 +1,102 @@
+.splicing .inherit-panel,
+.splicing .react-flow__minimap {
+  visibility: hidden;
+}
+.splicing .react-flow__node.dragging {
+  z-index: 12 !important;
+}
+.splicing .react-flow__node.on-wire {
+  opacity: 0.42;
+  transition: none;
+}
+.splicing .on-wire .card {
+  border: 2px dashed var(--accent);
+  background: var(--paper);
+}
+.splicing .on-wire.rejected .card {
+  border-color: var(--blocked);
+}
+.splicing .react-flow__edge.insert-target .react-flow__edge-path {
+  stroke: var(--accent) !important;
+  stroke-width: 3.5px !important;
+  stroke-dasharray: none !important;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 38%, transparent));
+}
+.splicing .react-flow__edge.insert-target.rejected .react-flow__edge-path {
+  stroke: var(--blocked) !important;
+}
+.splice-hint b {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: center;
+}
+.splice-notice {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  background: var(--paper);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+  padding: 4px 6px 4px 12px;
+  gap: 7px;
+  max-width: calc(100% - 24px);
+  width: max-content;
+  font-size: 12.5px;
+}
+.splice-notice span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 270px;
+}
+.splice-notice button:not(.icon) {
+  color: var(--accent);
+  font-weight: 520;
+  font-size: 12.5px;
+}
+.splicing .wire-end .card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.splicing .wire-end.rejected .card {
+  border-color: var(--blocked);
+  box-shadow: 0 0 0 1px var(--blocked);
+}
+.splicing .react-flow__edge.insert-target {
+  opacity: 1;
+}
+.splicing .react-flow__edge:not(.insert-target) {
+  opacity: 0.45;
+}
+.mapBox .fold-project {
+  color: var(--ink);
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  margin-right: -6px;
+  border-radius: 5px;
+}
+.overview .project-top {
+  gap: 4px;
+}
+.overview .project-top .fold-project {
+  width: 31px;
+  height: 31px;
+}
+.overview .project-top .fold-project svg {
+  width: 25px;
+  height: 25px;
+}
+.overview .project-top:has(.fold-project) {
+  font-size: 17px;
+}
+.overview .project-top:has(.fold-project) span {
+  font-size: 16px;
+}

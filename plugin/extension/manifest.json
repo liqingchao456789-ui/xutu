@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "叙图 · ChatGPT 会话画布",
+  "version": "1.6.0",
+  "description": "从当前 ChatGPT 页面切到本地画布，按项目整理自己的导出文件，预览选定的上下文，再回原对话。",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab"],
+  "background": {"service_worker":"worker.js","type":"module"},
+  "action": {"default_title":"在叙图中打开"}
+}
