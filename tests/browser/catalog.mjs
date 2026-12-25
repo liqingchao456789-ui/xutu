@@ -59,7 +59,7 @@ async function serve(req, res) {
   if (req.method === 'GET') {
     if (path === '/api/status') return send({ name: 'threadmap', codex: true })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    assert(/^(?:index\.html|mark\.svg|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file))
+    assert(/^(?:index\.html|mark\.svg|themes\/(?:pine|night|prism)\.png|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file))
     const types = {
       html: 'text/html; charset=utf-8',
       js: 'text/javascript',

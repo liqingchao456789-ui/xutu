@@ -1,4 +1,6 @@
 import { skin } from '../../layout'
+import { appearance, activeTheme } from '../../appearance/store'
+import { Backdrop } from '../../appearance/Backdrop'
 import { codexView } from '../../host'
 import { CodexViews } from '../../CodexViews'
 import { duration as motionTime, pulseCard } from '../../codexMotion'
@@ -362,9 +364,10 @@ function Wire(props: EdgeProps<TopicEdge>) {
         targetPosition: dy > 0 ? Position.Top : Position.Bottom,
       }
     : props
+  const themed = appearance((s) => !!activeTheme(s))
   const [path, x, y] = props.data?.wrapped
     ? gridWire(props.sourceX, props.sourceY, props.targetX, props.targetY)
-    : style === 'studio'
+    : style === 'studio' && !themed
       ? getSmoothStepPath({ ...endpoints, borderRadius: 10 })
       : getBezierPath({ ...endpoints, curvature: 0.54 })
   const bundled = Number(props.data?.bundled || 0)
@@ -528,6 +531,7 @@ function MapSurface() {
   const measure = useRef(false)
   const style = skin((s) => s.style)
   const [hover, hoverNode] = useState('')
+  const theme = appearance(activeTheme)
   const multi = view((s) => s.multi)
   const choosing = view((s) => s.choosing)
   const drag = useConnection((s) =>
@@ -944,6 +948,7 @@ function MapSurface() {
         }
       }}
     >
+      {theme && <Backdrop theme={theme} />}
       <svg style={{ position: 'absolute', width: 0, height: 0 }} aria-hidden="true">
         <defs>
           {['regular', 'hot', 'quiet', 'cross'].map((id, i) => (
@@ -1118,12 +1123,12 @@ function MapSurface() {
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
       >
-        <Background
+        {!theme && <Background
           variant={BackgroundVariant.Dots}
           color={style === 'graph' ? '#393b41' : '#cdd0d4'}
           gap={20}
           size={1.05}
-        />
+        />}
         {mini && (
           <MiniMap<ChatNode>
             nodeColor={(n) => (isRoot(n) ? '#74767c' : n.id === active ? '#4374ec' : '#b1b4b8')}

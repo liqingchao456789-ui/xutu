@@ -66,8 +66,16 @@ export const catalog = create<CatalogState>(() => ({
   latest: '',
 }))
 let pending: AbortController | undefined
-type Overlay = { webkit?: { messageHandlers?: { xutu?: { postMessage: (text: string) => void } } } }
-export const overlay = codexView ? (window as Overlay).webkit?.messageHandlers?.xutu : undefined
+type DesktopBridge = { postMessage: (text: string) => void }
+type Overlay = {
+  webkit?: { messageHandlers?: { xutu?: DesktopBridge } }
+  chrome?: { webview?: DesktopBridge }
+}
+const hostWindow = typeof window !== 'undefined' ? (window as Overlay) : undefined
+export const overlay =
+  codexView && new URLSearchParams(location.search).get('overlay') === '1'
+    ? (hostWindow?.webkit?.messageHandlers?.xutu ?? hostWindow?.chrome?.webview)
+    : undefined
 let followUntil = 0
 function leaveCameraAlone() {
   followUntil = 0

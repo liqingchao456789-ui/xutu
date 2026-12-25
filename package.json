@@ -1,6 +1,6 @@
 {
   "name": "xutu-threadmap",
-  "version": "1.12.0",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.app.json && vite build",
-    "test": "vitest run src && node --test tests/*.test.mjs plugin/*.test.mjs",
+    "test": "vitest run src && node --test tests/*.test.mjs tests/windows/*.test.mjs plugin/*.test.mjs",
     "start": "node server.mjs",
     "helper": "node server.mjs --helper",
     "build:mac": "npm run build && /bin/bash mac/build.sh",

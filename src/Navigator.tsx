@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
-import { codexView, widget } from './host'
+import { codexView, isWindows, widget } from './host'
 import { duration, motion, play, setReduceMotion } from './codexMotion'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
@@ -364,7 +364,7 @@ export function Nav() {
         )}
         <button className="nav-search" onClick={() => show({ search: true, menu: '' })}>
           <Search size={16} />
-          搜索会话<kbd>⌘ K</kbd>
+          搜索会话<kbd>{isWindows ? 'Ctrl K' : '⌘ K'}</kbd>
         </button>
         <button disabled={!!busy} onClick={() => dialog('import')}>
           <FileUp size={16} />

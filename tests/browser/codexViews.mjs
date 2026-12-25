@@ -195,7 +195,7 @@ export async function exerciseViews({
   await settle()
   await arrangeSwitch(false)
   await page.getByTitle('切换界面').click()
-  await button('减少动效').click()
+  await page.getByRole('switch', { name: '减少动效', exact: true }).click()
   assert.equal(await board.getAttribute('data-codex-motion'), 'reduced')
   await page.keyboard.press('Escape')
   await folder(target).click()
@@ -223,7 +223,7 @@ export async function exerciseViews({
     console.log('PASS restore saved view after rediscovery without losing the new card')
   }
   await page.getByTitle('切换界面').click()
-  await button('减少动效').click()
+  await page.getByRole('switch', { name: '减少动效', exact: true }).click()
   await page.keyboard.press('Escape')
   assert.equal(await board.getAttribute('data-codex-motion'), 'full')
   await page.emulateMedia({ reducedMotion: 'reduce' })

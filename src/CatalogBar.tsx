@@ -11,7 +11,7 @@ import {
 import { findDesktopCard, returnThread } from './utils/codexNavigation'
 import { useFlowStore } from './stores/flowStore'
 import { nativeState } from './nativeThreads'
-import { codexView } from './host'
+import { codexView, isWindows } from './host'
 import { useModel } from './model'
 import { view } from './view'
 import './catalog.css'
@@ -50,9 +50,9 @@ export function CatalogBar() {
           data-thread={destination}
           aria-label="返回 Codex"
           title={
-            destination
-              ? '回到 Codex 的「' + chosen!.data.topic + '」 · ⌘W'
-              : '返回原来的 Codex 窗口 · ⌘W'
+            (destination
+              ? '回到 Codex 的「' + chosen!.data.topic + '」'
+              : '返回原来的 Codex 窗口') + (isWindows ? ' · Ctrl+W' : ' · ⌘W')
           }
           onClick={() => overlay?.postMessage('close')}
         >

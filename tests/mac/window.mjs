@@ -44,7 +44,7 @@ const server = createServer(async (req, res) => {
   const file = path === '/' ? 'index.html' : path.slice(1)
   if (
     req.method === 'GET' &&
-    /^(?:index\.html|mark\.svg|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)
+    /^(?:index\.html|mark\.svg|themes\/(?:pine|night|prism)\.png|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)
   ) {
     const type = {
       html: 'text/html; charset=utf-8',
@@ -59,7 +59,7 @@ const server = createServer(async (req, res) => {
       .writeHead(200, {
         'Content-Type': type,
         'Content-Security-Policy':
-          "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
       })
       .end(body)
   }

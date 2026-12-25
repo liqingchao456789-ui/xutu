@@ -151,6 +151,38 @@ struct Navigation {
                     """) as? Bool
                     guard resumed == true else {print("previous view missing");exit(11)}
                     print("PASS WebKit save and preview, toggle only project and restore previous view")
+                    // Exercise OS appearance changes in this window only. No global defaults,
+                    // real data store or user's desktop theme is changed.
+                    func expectTheme(_ expected: String) async {
+                        let check = """
+                            document.querySelector('.app')?.dataset.theme === '\(expected)'
+                              && document.querySelectorAll('.scene-light').length === 1
+                              && !!document.querySelector('[data-codex-current]')
+                            """
+                        for _ in 0..<25 {
+                            if (try? await web.evaluateJavaScript(check) as? Bool) == true { return }
+                            try? await Task.sleep(nanoseconds: 80_000_000)
+                        }
+                        print("WebKit did not switch to", expected)
+                        exit(13)
+                    }
+                    window.appearance = NSAppearance(named: .aqua)
+                    await expectTheme("pine")
+                    window.appearance = NSAppearance(named: .darkAqua)
+                    await expectTheme("night")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-menu > button').click()")
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    for name in ["prism", "paper"] {
+                        _ = try? await web.evaluateJavaScript("document.querySelector('[data-choice=\(name)]').click()")
+                        await expectTheme(name)
+                    }
+                    window.appearance = NSAppearance(named: .aqua)
+                    try? await Task.sleep(nanoseconds: 220_000_000)
+                    await expectTheme("paper")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-check').click()")
+                    await expectTheme("pine")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-menu > button').click()")
+                    print("PASS WebKit light/dark appearance changes, manual themes and restoring auto")
                 }
                 if index<2 {
                     _ = try? await web.evaluateJavaScript("""

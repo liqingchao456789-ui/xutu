@@ -25,6 +25,8 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
     init(store: WKWebsiteDataStore = .default()) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
+        // The background may loop a muted, inline local movie. Never autoplay audio.
+        config.mediaTypesRequiringUserActionForPlayback = .audio
         web = WKWebView(frame: .zero, configuration: config)
         super.init(contentRect: CGRect(x: 0, y: 0, width: 900, height: 640),
                    styleMask: .borderless, backing: .buffered, defer: true)

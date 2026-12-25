@@ -1,3 +1,4 @@
+import './csp'
 import { restoreAssistant } from './assistantLink'
 import { useModel } from './model'
 import { createRoot } from 'react-dom/client'

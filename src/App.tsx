@@ -60,6 +60,9 @@ import { Dialogs } from './Dialogs'
 import { Drawer } from './Drawer'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectStatus } from './ProjectStatus'
+import { appearance, activeTheme } from './appearance/store'
+import { ThemeMenu } from './appearance/ThemeMenu'
+import './appearance/themes.css'
 
 function Header() {
   const { menu, list, active: activeForTab } = view()
@@ -112,7 +115,7 @@ function Header() {
         </div>
       )}
       <div className="right-actions">
-        {!activeForTab && <LayoutSwitch />}
+        {!activeForTab && (codexView ? <ThemeMenu /> : <LayoutSwitch />)}
         {plugin ? (
           <PluginActions />
         ) : codexView ? null : (
@@ -338,6 +341,7 @@ export default function App() {
   }, [])
   const { saving, error } = dbState()
   const { reduce, system } = motion()
+  const look = appearance(activeTheme)
   useEffect(() => observeThreads(() => see().active), [])
   useEffect(watchCatalog, [])
   useEffect(() => {
@@ -426,6 +430,7 @@ export default function App() {
     <div
       className={'app ' + style + (nav ? ' with-nav' : '') + (active && !list ? ' reading' : '')}
       data-codex-motion={codexView ? (reduce || system ? 'reduced' : 'full') : undefined}
+      data-theme={codexView ? look : undefined}
     >
       <Nav />
       <div className="desk">

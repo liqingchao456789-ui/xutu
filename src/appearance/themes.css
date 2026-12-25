@@ -1,0 +1,664 @@
+/* The four palettes reuse the workspace tokens, including dialogs, the
+   inspector and the reading view. Only the map mounts an animated layer. */
+.app[data-theme] {
+  color-scheme: light;
+  --tile-radius: 13px;
+  --radius: 8px;
+  --ring: var(--accent);
+  --wire-halo: color-mix(in srgb, var(--paper) 82%, transparent);
+  --shadow: 0 12px 36px #12253617, 0 2px 6px #1320170a;
+  --lift: 0 6px 18px -3px #19281f14, 0 1px 4px #1822210c;
+}
+.app[data-theme='pine'] {
+  --art: url('/themes/pine.png');
+  --paper: #fcfcf8;
+  --plane: #f1f0dc;
+  --nav: #f8f9f3;
+  --ink: #1b3932;
+  --muted: #465c54;
+  --pale: #5a7066;
+  --line: #50634126;
+  --rim: #53705354;
+  --hover: #ecf2ea;
+  --edge: #506e64;
+  --accent: #185f4c;
+  --chip: #21614e;
+  --inverse: #fffef6;
+  --tint: #e1ede3;
+  --tile: rgba(255, 254, 248, 0.95);
+  --tile-edge: #4f5c3e4a;
+  --current: #f5fff6f5;
+  --note: #fff2d9fa;
+  --note-edge: #a3753d75;
+  --pin: #85551f;
+  --root: linear-gradient(95deg, #fcfff5fa 24%, #f9fce5c9), var(--art) 57% 60%/cover;
+}
+.app[data-theme='night'] {
+  color-scheme: dark;
+  --art: url('/themes/night.png');
+  --paper: #101e34;
+  --plane: #091a32;
+  --nav: #0c182a;
+  --ink: #edf5ff;
+  --muted: #bbcee6;
+  --pale: #a7bfdb;
+  --line: #a4c7ef2b;
+  --rim: #7096bb8a;
+  --hover: #1b2f48;
+  --edge: #a6c7ea;
+  --accent: #81e9d9;
+  --chip: #89e9dd;
+  --inverse: #062739;
+  --tint: #194052;
+  --wire-halo: #041936e0;
+  --tile: linear-gradient(114deg, #1c3655f5, #142a46ed);
+  --tile-edge: #9fbfec55;
+  --current: linear-gradient(117deg, #163d56f7, #10304cee);
+  --note: linear-gradient(115deg, #303248ef, #222d47ef);
+  --note-edge: #e8c79994;
+  --pin: #ffd095;
+  --root: linear-gradient(93deg, #102537fa, #1a455dad), var(--art) 55% 67%/cover;
+  --shadow: 0 12px 38px #02091661, 0 1px 6px #030d1d33;
+  --lift: inset 0 1px #ffffff09, 0 7px 22px #000b1e40;
+  --tile-radius: 15px;
+  --radius: 9px;
+}
+.app[data-theme='prism'] {
+  --art: url('/themes/prism.png');
+  --paper: #fafdff;
+  --plane: #dceaff;
+  --nav: #eef5ff;
+  --ink: #142c51;
+  --muted: #395278;
+  --pale: #526886;
+  --line: #7395c83d;
+  --rim: #7294c65e;
+  --hover: #e3eeff;
+  --edge: #4d71a7;
+  --accent: #1558c6;
+  --chip: #1261dc;
+  --inverse: #fff;
+  --tint: #d3e5ff;
+  --wire-halo: #f2f6ffd9;
+  --tile: linear-gradient(124deg, #fffffffa, #edf5ffdc);
+  --tile-edge: #ffffffee;
+  --current: linear-gradient(134deg, #fffffff5, #e1eeffea);
+  --note: linear-gradient(130deg, #fffdf6f7, #ffefdfeb);
+  --note-edge: #fffaf4;
+  --pin: #87461f;
+  --tile-radius: 18px;
+  --radius: 11px;
+  --lift: inset 0 1px 2px #ffffffcc, 0 2px 4px #26559710, 0 11px 30px -6px #22569936;
+  --root: linear-gradient(110deg, #fffffffa 13%, #ecf6ff8f), var(--art) 50% 80%/cover;
+}
+.app[data-theme='paper'] {
+  --art: none;
+  --paper: #fffcf2;
+  --plane: #f5f1e6;
+  --nav: #f7f4e9;
+  --ink: #23231f;
+  --muted: #45473f;
+  --pale: #54554a;
+  --line: #47453840;
+  --rim: #4548379c;
+  --hover: #f0ead6;
+  --edge: #45483c;
+  --accent: #1e2821;
+  --chip: #20261e;
+  --inverse: #fffdf3;
+  --tint: #ffde69;
+  --tile: #fffdf7;
+  --tile-edge: #33352e;
+  --current: #ffdd58;
+  --note: #dfd4ff;
+  --note-edge: #323429;
+  --pin: #5d4886;
+  --tile-radius: 10px;
+  --radius: 7px;
+  --root: #ffa380;
+  --lift: 3px 4px 0 #39382c;
+  --shadow: 2px 3px 0 #343628;
+}
+.app[data-theme] .mapBox {
+  --cross: #197261;
+}
+.app[data-theme='night'] .mapBox {
+  --cross: #f3bc84;
+  --blocked: #ffa895;
+}
+.app[data-theme='prism'] .mapBox {
+  --cross: #6444a0;
+}
+.app[data-theme='paper'] .mapBox {
+  --cross: #6b4cac;
+}
+.app[data-theme] :is(button, .nav-folder, .tree .current, .dropdown, .composer, .project-action) {
+  border-radius: var(--radius);
+}
+.app[data-theme] .view-switch button {
+  border-radius: 0;
+}
+.app[data-theme] .view-switch .active,
+.app[data-theme] header .look-menu > button,
+.app[data-theme] .brand,
+.app[data-theme] .project-top {
+  color: var(--accent);
+}
+.app[data-theme] :is(.nav-head .brand, .project-top) {
+  font-weight: 600;
+}
+.app[data-theme] .brand img {
+  border-radius: 4px;
+}
+.app[data-theme='night'] .brand img {
+  filter: brightness(0) saturate(100%) invert(91%) sepia(14%) saturate(1128%) hue-rotate(112deg);
+}
+.app[data-theme] .mapBox .react-flow {
+  background: transparent;
+  --xy-background-color: transparent;
+}
+.scene,
+.scene-art,
+.scene-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.scene {
+  overflow: hidden;
+  contain: strict;
+  isolation: isolate;
+  opacity: var(--density);
+}
+.scene-art {
+  inset: calc(0px - var(--overscan));
+  background: var(--art) center/cover;
+  filter: blur(var(--haze));
+}
+.scene[data-custom] .scene-art:not(.media-error) {
+  background: none;
+}
+.scene-light,
+.scene-art > :not([hidden]) {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.scene-art > [hidden] {
+  display: none;
+}
+.scene-art.media-error > * {
+  display: none;
+}
+.scene-light {
+  transition: opacity 190ms ease;
+}
+.scene[data-quiet] .scene-light {
+  opacity: 0.36;
+}
+.scene[data-paused] .scene-light {
+  visibility: hidden;
+}
+[data-theme='paper'] .scene:not([data-custom]) .scene-art {
+  background-image:
+    linear-gradient(90deg, #7163491b 1px, transparent 1px),
+    linear-gradient(#7163491b 1px, transparent 1px);
+  background-size: 26px 26px;
+  background-position: -4px -6px;
+}
+.app[data-theme] .mapBox .card {
+  background: var(--tile);
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--tile-radius);
+  box-shadow: var(--lift);
+}
+.app[data-theme] .mapBox .card .card-title {
+  border-color: var(--line);
+}
+.app[data-theme] .mapBox .card.project {
+  background: var(--root);
+  border: 1px solid var(--tile-edge);
+}
+.app[data-theme] .mapBox .card.project .project-top svg,
+.app[data-theme] .mapBox .card-title code {
+  color: var(--accent);
+}
+.app[data-theme='pine'] .mapBox .card:is(.project, .memory-card) :is(h2, h3),
+.app[data-theme='pine'] .mapBox .card h3 {
+  font-family: 'Songti SC', STSong, SimSun, serif;
+  font-weight: 700;
+}
+.app[data-theme] .mapBox .card.memory-card {
+  background: var(--note);
+  border-color: var(--note-edge);
+}
+.app[data-theme] .mapBox .card.memory-card :is(.memory-mark, .card-foot > span:first-of-type) {
+  color: var(--pin);
+}
+.app[data-theme] .mapBox .card[data-codex-current] {
+  background: var(--current);
+  border-color: var(--ring);
+  box-shadow:
+    0 0 0 1px var(--ring),
+    0 0 0 5px color-mix(in srgb, var(--accent) 13%, transparent),
+    var(--lift);
+}
+.app[data-theme] .mapBox .card[data-codex-current] h3 {
+  color: var(--accent);
+}
+.app[data-theme] .mapBox :is(.parent-lit, .current) .card,
+.app[data-theme] .mapBox .card:hover {
+  border-color: var(--ring);
+}
+.app[data-theme] .mapBox .current .card {
+  box-shadow:
+    0 0 0 1px var(--ring),
+    var(--lift);
+}
+.app[data-theme] .mapBox .card:is(.project, .memory-card) .react-flow__handle-right {
+  background: var(--accent);
+  color: var(--inverse);
+  border-color: var(--accent);
+}
+.app[data-theme] .mapBox .card .react-flow__handle:hover {
+  background: var(--accent);
+  color: var(--inverse);
+  border-color: var(--accent);
+}
+.scene[data-pointer] ~ .react-flow .card:hover::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    130px circle at var(--glow-x, 50%) var(--glow-y, 50%),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent 96%
+  );
+}
+/* A light/dark keyline keeps edges visible even on a photograph. */
+.app[data-theme] .mapBox .react-flow__edge-path {
+  filter: drop-shadow(0 0 1.6px var(--wire-halo));
+}
+.scene[data-custom] ~ .react-flow .react-flow__edges {
+  filter: drop-shadow(0 1px 1px var(--wire-halo));
+}
+.app[data-theme]
+  :is(
+    .map-projects,
+    .selection,
+    .arrange-popup,
+    .edge-caption,
+    .view-bookmarks,
+    .react-flow__minimap
+  ) {
+  box-shadow: 0 2px 9px #101b3212;
+  border-color: var(--rim);
+}
+.app[data-theme] .tree .current,
+.app[data-theme] .chat .tree .current {
+  background: var(--tint);
+  color: var(--accent);
+}
+.app[data-theme] .tree .current code {
+  color: inherit;
+}
+.app[data-theme] .chat,
+.app[data-theme].chat .composer {
+  border-color: var(--rim);
+}
+.app[data-theme].chat .bubble {
+  background: var(--tint);
+  color: var(--ink);
+}
+.app[data-theme].chat .byline,
+.app[data-theme] .origin-list svg {
+  color: var(--muted);
+}
+.app[data-theme].chat .local-map button {
+  border-color: var(--rim);
+}
+.app[data-theme].chat .local-map button.selected,
+.app[data-theme='night'] .chosen {
+  background: var(--chip);
+  color: var(--inverse);
+}
+.app[data-theme='night'] :is(.danger, .fault, .error) {
+  color: #ffab9f;
+}
+.app[data-theme='night'] .tree .current .glyph {
+  color: var(--accent);
+}
+.app[data-theme='night'] .react-flow__minimap {
+  background: #172942;
+  --xy-minimap-background-color: #172942;
+}
+.app[data-theme='night'] .memory-text {
+  color: var(--muted);
+}
+.app[data-theme='paper'] .mapBox .card {
+  border-width: 1.5px;
+}
+.app[data-theme='paper'] .mapBox .card.project:before {
+  content: '';
+  position: absolute;
+  top: -11px;
+  left: 12px;
+  width: 36%;
+  height: 11px;
+  border: 1.5px solid var(--tile-edge);
+  border-bottom: none;
+  background: var(--root);
+  border-radius: 6px 8px 0 0;
+  pointer-events: none;
+}
+.app[data-theme='paper'] .mapBox .card.memory-card:before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 37%;
+  width: 26%;
+  height: 13px;
+  transform: rotate(-5deg);
+  background: #ffda75cf;
+  pointer-events: none;
+}
+.app[data-theme='paper'] .mapBox :is(.parent-lit, .current) .card,
+.app[data-theme='paper'] .mapBox .card[data-codex-current] {
+  box-shadow:
+    0 0 0 1px var(--tile-edge),
+    4px 5px 0 var(--tile-edge);
+}
+
+.app[data-theme='paper']
+  .mapBox
+  .react-flow__node:nth-child(4n + 1)
+  .card:not(.memory-card, .project, [data-codex-current]) {
+  --tile: #d6efce;
+}
+.app[data-theme='paper']
+  .mapBox
+  .react-flow__node:nth-child(4n + 2)
+  .card:not(.memory-card, .project, [data-codex-current]) {
+  --tile: #d9e9ff;
+}
+.app[data-theme='paper']
+  .mapBox
+  .react-flow__node:nth-child(4n + 3)
+  .card:not(.memory-card, .project, [data-codex-current]) {
+  --tile: #ffedce;
+}
+.app[data-theme='paper'] .map-projects {
+  box-shadow: 2px 2px 0 #39382c;
+  border-color: var(--tile-edge);
+}
+.app[data-theme='paper'] .view-switch .active:after {
+  border-color: #ff7547;
+}
+.app[data-theme='paper'] .brand img {
+  background: #ffdd58;
+  border: 1px solid #343328;
+  padding: 2px;
+}
+
+/* In a narrow overlay the control stays in the viewport. The entire menu
+   scrolls if the host has less vertical room than the two rows of themes. */
+header .look-menu .look-panel {
+  position: fixed;
+  right: auto;
+  z-index: 35;
+  width: min(343px, calc(100vw - 16px));
+  max-height: calc(100dvh - 68px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 14px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--paper);
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  font-size: 13px;
+  white-space: normal;
+  box-shadow:
+    0 16px 54px #040f221f,
+    0 3px 14px #070d1512;
+}
+header .look-menu .look-panel > *,
+header .look-panel .look-row > * {
+  flex-shrink: 0;
+}
+header .look-panel .look-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 31px;
+  white-space: normal;
+}
+header .look-panel button {
+  width: auto;
+  gap: 6px;
+  justify-content: center;
+  padding: 5px 7px;
+  text-align: left;
+  line-height: 1.45;
+}
+header .look-panel button:focus-visible,
+header .look-panel input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+header .look-panel .look-head {
+  font-size: 16px;
+}
+header .look-panel .look-head button {
+  margin-right: -4px;
+}
+header .look-panel :is(span, b) {
+  font-weight: 510;
+}
+header .look-panel hr {
+  border: 0;
+  margin: 2px 0;
+  background: var(--line);
+  height: 1px;
+}
+header .look-panel .look-check {
+  padding: 2px 0;
+  justify-content: space-between;
+  border-radius: 4px;
+}
+header .look-panel .look-check:hover {
+  color: var(--accent);
+  background: none;
+}
+.look-panel small {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+header .look-panel .look-check small {
+  display: block;
+  font-weight: 400;
+}
+header .look-panel .look-check i {
+  background: color-mix(in srgb, var(--muted) 53%, var(--nav));
+  border-radius: 20px;
+  padding: 2px;
+  height: 20px;
+  width: 34px;
+  transition: background-color 0.18s;
+}
+header .look-panel .look-check i:after {
+  content: '';
+  display: block;
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0002;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transition: transform 0.16s;
+}
+header .look-panel .look-check[aria-checked='true'] i {
+  background: var(--chip);
+}
+header .look-panel .look-check[aria-checked='true'] i:after {
+  transform: translateX(14px);
+  background: var(--inverse);
+}
+.look-panel .look-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 11px;
+  padding: 4px 1px 2px;
+}
+header .look-panel .look-tile {
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--nav);
+  border: 1px solid var(--line);
+  padding: 0;
+  gap: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  transition: box-shadow 160ms;
+}
+.look-panel .look-art {
+  width: 100%;
+  display: block;
+  background-position: center;
+  background-size: cover;
+  height: clamp(46px, 7.6vh, 74px);
+}
+.look-panel .art-pine {
+  background-image: url('/themes/pine.png');
+  background-position: 50% 58%;
+}
+.look-panel .art-night {
+  background-image: url('/themes/night.png');
+  background-position: 50% 59%;
+}
+.look-panel .art-prism {
+  background-image: url('/themes/prism.png');
+}
+.look-panel .art-paper {
+  background: linear-gradient(
+    124deg,
+    #fa9972 0 29%,
+    #ffe4ad 29% 40%,
+    #ffdb56 40% 61%,
+    #d8c8ff 61% 77%,
+    #c9dfff 77%
+  );
+}
+header .look-panel .look-tile span {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+header .look-panel .look-tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--accent);
+}
+header .look-panel .look-tile:hover {
+  border-color: var(--accent);
+}
+header .look-panel .look-tile span svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+header .look-panel .old-looks button {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+}
+header .look-panel .old-looks button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+header .look-panel .look-levels {
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  background: var(--nav);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+header .look-panel .look-levels button {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+header .look-panel .look-levels [aria-pressed='true'] {
+  background: var(--chip);
+  color: var(--inverse);
+}
+header .look-panel .look-restore {
+  color: var(--muted);
+  padding: 5px 1px 5px 6px;
+  font-size: 12px;
+}
+header .look-panel .look-import {
+  flex: 1;
+  gap: 8px;
+  border: 1px dashed var(--rim);
+  padding: 9px 6px;
+  font-size: 13px;
+}
+header .look-panel .look-import.drag-over {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+header .look-panel .look-slider {
+  font-size: 12.5px;
+}
+header .look-panel input[type='range'] {
+  flex: 1;
+  width: 70px;
+  min-width: 0;
+  accent-color: var(--chip);
+  height: 17px;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+header .look-panel output {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+header .look-panel .look-note {
+  display: block;
+  padding: 0 0 2px;
+  white-space: normal;
+}
+@media (max-width: 730px) {
+  header .look-menu .auto-badge {
+    display: none;
+  }
+  header .look-panel button svg:last-child {
+    display: block;
+  }
+}
+@media (max-width: 340px) {
+  header .look-panel .look-levels button {
+    padding-inline: 5px;
+  }
+  header .look-menu .look-panel {
+    padding-inline: 10px;
+  }
+}

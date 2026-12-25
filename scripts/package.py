@@ -73,5 +73,6 @@ if __name__ == "__main__":
     })
     pack("local", {
         **common, **identity("打开叙图.command", "server.mjs","bridge.mjs","codex-library.mjs","启动叙图助手.command"),
+        **identity("dist/themes/pine.png", "dist/themes/night.png", "dist/themes/prism.png"),
         **{"dist/" + f: path for f, path in assets("dist").items()},
     })

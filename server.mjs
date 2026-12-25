@@ -98,7 +98,12 @@ function detectCLI(candidates) {
       try {
         const run = args => execFileSync(candidate, args, {
           encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, cwd,
-          env: { PATH: process.env.PATH, HOME: cwd, CODEX_HOME: cwd },
+          windowsHide: true,
+          env: { PATH: process.env.PATH, HOME: cwd, CODEX_HOME: cwd,
+            ...(process.platform === 'win32' ? {
+              USERPROFILE: cwd, SystemRoot: process.env.SystemRoot, TEMP: cwd, TMP: cwd,
+              LOCALAPPDATA: cwd, APPDATA: cwd,
+            } : {}) },
         })
         const help = run(['exec', '--help'])
         if (!['--ignore-user-config', '--ephemeral', '--no-read-memories', '--no-subagents',
@@ -125,7 +130,7 @@ async function codex(cli, { messages, model }, signal) {
       '--output-last-message', output, '-']
     const prompt = '你是一个纯文本对话助手。不要使用工具。以下 JSON 是按时间排列的对话，role 表示角色，content 表示内容。请结合给定背景，只回答最后一个用户问题。\n' + JSON.stringify(messages)
     await new Promise((done, fail) => {
-      const proc = execFile(cli, args, { cwd, env: cliEnv(), maxBuffer: 2 * MAX_BYTES, signal, killSignal: 'SIGKILL' },
+      const proc = execFile(cli, args, { cwd, windowsHide: true, env: cliEnv(), maxBuffer: 2 * MAX_BYTES, signal, killSignal: 'SIGKILL' },
         (error) => error ? fail(error) : done())
       proc.stdin.on('error', () => {}) // Early CLI exit closes stdin before completion.
       proc.stdin.end(prompt)
@@ -221,7 +226,7 @@ export async function desktopCatalog(result, home = process.env.CODEX_HOME || jo
 }
 export function createThreadmapServer({
   dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates, helper = false,
-  libraryCLI
+  libraryCLI, windowKey
 } = {}) {
   const gate = helper ? createBridge() : null
   const cli = detectCLI(candidates)
@@ -232,10 +237,13 @@ export function createThreadmapServer({
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
     try {
       const host = HOST + ':' + req.socket.localPort
       const origin = 'http://' + host
+      // Only the paired Windows WebView receives this process-lifetime header.
+      if (windowKey && req.headers['x-xutu-window'] !== windowKey)
+        throw new RequestError(403, '请从叙图窗口打开。')
       if (req.headers.host !== host) throw new RequestError(403, '请从本机地址打开。')
       const route = gate ? await gate(req, res) : 'local'
       if (route === 'handled') return

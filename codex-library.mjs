@@ -66,7 +66,8 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
     : new LibraryError(504, '读取 Codex 会话超时，请减少选择后重试。')
   if (stop.aborted) throw cancelled()
   const env = Object.fromEntries(['PATH', 'HOME', 'CODEX_HOME', 'LANG', 'TMPDIR',
-    'USERPROFILE', 'SystemRoot', 'USER'].filter(k => process.env[k]).map(k => [k, process.env[k]]))
+    'USERPROFILE', 'SystemRoot', 'USER', 'LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP',
+    'ProgramFiles', 'ProgramData'].filter(k => process.env[k]).map(k => [k, process.env[k]]))
   let child, interrupt
   let submitted = false
   function terminate() {
@@ -138,7 +139,7 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
       if ((finished.get(key) ?? turn.status) !== 'completed') throw uncertain()
     }
     const hello = await rpc('initialize', {
-      clientInfo: { name: 'xutu', title: '叙图', version: '1.13.1' },
+      clientInfo: { name: 'xutu', title: '叙图', version: '1.14.0' },
       capabilities: catalog ? { experimentalApi: true, requestAttestation: false } : null,
     })
     send({ method: 'initialized', params: {} })

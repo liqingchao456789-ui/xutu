@@ -148,7 +148,7 @@ await context.route('**/*', async (route) => {
       if (pathname === '/api/status')
         return route.fulfill({ json: { name: 'threadmap', codex: true } })
       const file = pathname === '/' ? 'index.html' : pathname.slice(1)
-      if (/^(?:index\.html|mark\.svg|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)) {
+      if (/^(?:index\.html|mark\.svg|themes\/(?:pine|night|prism)\.png|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)) {
         const body = await readFile(join(dist, file))
         const type = {
           html: 'text/html; charset=utf-8',

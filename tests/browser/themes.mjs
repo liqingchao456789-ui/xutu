@@ -1,0 +1,277 @@
+// A real loopback origin and CSP, with synthetic Codex calls and a clean profile.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { createThreadmapServer } from '../../server.mjs'
+
+const output = process.env.XUTU_THEME_OUT || (await mkdtemp(join(tmpdir(), 'xutu-looks-')))
+await mkdir(output, { recursive: true })
+const project = { id: 'codex-' + 'e'.repeat(24), name: '工作室改造' }
+const threads = ['空间布局与动线', '工作台的采光方案', '打样区与材料收纳', '灯具选型与预算'].map(
+  (title, i) => ({
+    title,
+    id: '00000000-0000-7000-8000-00000000000' + i,
+    projectId: project.id,
+    projectName: project.name,
+    updatedAt: 1760961600 - i * 3600,
+  }),
+)
+const server = createThreadmapServer({ candidates: [] })
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const origin = 'http://127.0.0.1:' + server.address().port
+let browser, page
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    headless: true,
+    args: ['--disable-background-networking'],
+  })
+  const context = await browser.newContext({
+    locale: 'zh-CN',
+    colorScheme: 'light',
+    reducedMotion: 'no-preference',
+    viewport: { width: 1440, height: 936 },
+  })
+  const issues = []
+  await context.route('**/*', (r) => {
+    const url = new URL(r.request().url())
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return r.continue()
+    if (url.origin !== origin) {
+      issues.push('Unexpected URL ' + url.origin)
+      return r.abort()
+    }
+    if (url.pathname === '/api/codex/catalog')
+      return r.fulfill({ json: { grouping: 'projects', projects: [project], threads } })
+    if (url.pathname === '/api/codex/sync') {
+      const row = threads.find((t) => t.id === r.request().postDataJSON().id)
+      return r.fulfill({
+        json: {
+          thread: {
+            ...row,
+            busy: false,
+            messages: [
+              { role: 'user', content: '如何减少屏幕反光？' },
+              { role: 'assistant', content: '让工作台与窗户垂直，保留自然侧光。' },
+            ],
+          },
+        },
+      })
+    }
+    if (url.pathname === '/api/codex/watch')
+      return r.fulfill({
+        json: { threads: threads.map(({ id, updatedAt }) => ({ id, updatedAt })) },
+      })
+    if (r.request().method() !== 'GET') {
+      issues.push('Unexpected ' + url.pathname)
+      return r.abort()
+    }
+    return r.continue()
+  })
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) =>
+      console.error('Unexpected policy violation', e.violatedDirective, e.blockedURI, e.lineNumber),
+    )
+    window.bridgeCalls = []
+    window.chrome.webview = { postMessage: (s) => window.bridgeCalls.push(s) }
+    window.renderCount = 0
+    const clear = CanvasRenderingContext2D.prototype.clearRect
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      if (this.canvas.classList.contains('scene-light')) window.renderCount++
+      return clear.apply(this, args)
+    }
+  })
+  page = await context.newPage()
+  page.setDefaultTimeout(7000)
+  page.on('pageerror', (e) => issues.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') issues.push(m.text().slice(0, 180))
+  })
+  const el = (selector) => page.locator(selector)
+  const wait = (ms) => page.waitForTimeout(ms)
+  const shot = async (name) => {
+    await page.evaluate(() => document.fonts.ready)
+    await wait(450)
+    await page.screenshot({ path: join(output, name + '.png') })
+  }
+  const trigger = page.getByTitle('切换界面', { exact: true })
+  const role = (name, r = 'button') => page.getByRole(r, { name, exact: true })
+  const toggle = (name) => role(name, 'switch')
+  const theme = (key) => el('.app[data-theme="' + key + '"]').waitFor()
+  const count = () => page.evaluate(() => window.renderCount)
+  const stopCheck = async () => {
+    await wait(170)
+    const n = await count()
+    await wait(215)
+    assert.equal(await count(), n)
+  }
+  const resume = async () => {
+    const start = await count()
+    await page.waitForFunction((n) => window.renderCount > n + 2, start)
+  }
+  const enter = async () => {
+    await page.waitForFunction(
+      () =>
+        window.bridgeCalls?.includes('ready') &&
+        document.querySelectorAll('[data-card]').length >= 5,
+    )
+    await page.evaluate(
+      (threadId) =>
+        window.dispatchEvent(
+          new CustomEvent('xutu-entry', { detail: { threadId, visit: crypto.randomUUID() } }),
+        ),
+      threads[1].id,
+    )
+    await el('[data-codex-current]').waitFor()
+    await wait(500)
+  }
+  await page.goto(origin + '/?codex=1&overlay=1')
+  await enter()
+  await theme('pine')
+  await resume()
+  const camera = () => el('.react-flow__viewport').evaluate((e) => e.style.transform)
+  const baseline = await camera()
+  const pos = await el('.mapBox').boundingBox()
+  const move = (x, y) => page.mouse.move(pos.x + pos.width * x, pos.y + pos.height * y)
+  await move(0.72, 0.84)
+  await shot('pine')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await theme('night')
+  await move(0.56, 0.16)
+  await move(0.73, 0.14)
+  await shot('night')
+  await trigger.click()
+  assert.equal(await toggle('跟随系统').getAttribute('aria-checked'), 'true')
+  await shot('settings')
+  await role('折光').click()
+  await theme('prism')
+  assert.equal(await toggle('跟随系统').getAttribute('aria-checked'), 'false')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await wait(110)
+  await theme('prism')
+  await page.keyboard.press('Escape')
+  await move(0.71, 0.8)
+  await shot('prism')
+  assert.equal(await camera(), baseline)
+  await page.reload()
+  await enter()
+  await theme('prism')
+  await trigger.click()
+  await role('彩印').click()
+  await theme('paper')
+  await page.keyboard.press('Escape')
+  await move(0.72, 0.22)
+  await shot('paper')
+  console.log('PASS initial system, live change, manual override, reload and stable camera')
+  await trigger.click()
+  await toggle('鼠标交互').click()
+  assert.equal(await el('.scene[data-pointer]').count(), 0)
+  await resume()
+  await toggle('鼠标交互').click()
+
+  await el('.look-levels button').first().click()
+  await stopCheck()
+  await el('.look-levels button').nth(2).click()
+  await resume()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await stopCheck()
+  assert.equal(await toggle('减少动效').isEnabled(), false)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await resume()
+  await toggle('跟随系统').click()
+  await theme('pine')
+  await page.keyboard.press('Escape')
+  await move(0.83, 0.8)
+  await page.mouse.down()
+  await move(0.85, 0.77)
+  await stopCheck()
+  await page.mouse.up()
+  await resume()
+  console.log('PASS animation levels, pointer independently off, panning, system reduced motion')
+  const current = el('[data-codex-current]')
+  await current.dblclick()
+  await el('.drawer').waitFor()
+  assert.equal(await el('.scene').count(), 0)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await theme('night')
+  await shot('reading')
+  await page.keyboard.press('Escape')
+  await current.waitFor()
+  assert.equal(await el('.scene').count(), 1)
+  await trigger.click()
+  const upload = el('#xutu-looks input[type=file]')
+  await upload.setInputFiles('public/themes/pine.png')
+  await el('.scene-art img').waitFor()
+  await el('.look-slider input').last().focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await el('.look-slider input').last().inputValue(), '2')
+  await el('.scene-art img').evaluate((img) => img.decode())
+  await upload.setInputFiles({
+    name: 'corrupt.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('not video'),
+  })
+  await el('.look-note').filter({ hasText: '视频无法播放' }).waitFor()
+  assert.equal(await el('.scene-art img').count(), 1)
+  await page.reload()
+  await enter()
+  await theme('night')
+  await el('.scene-art img').waitFor()
+  const img = await el('.scene-art img').getAttribute('src')
+  assert(img.startsWith('blob:'))
+  await trigger.click()
+  assert.equal(await el('.look-slider input').last().inputValue(), '2')
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('pine.png')), false)
+  await page.getByTitle('恢复默认背景').click()
+  assert.equal(await el('.scene-art img').count(), 0)
+  await toggle('使用本机图片').click()
+  await el('.scene-art img').waitFor()
+  await role('移除自定义背景').click()
+  await el('.scene-art img').waitFor({ state: 'detached' })
+  console.log('PASS photo, invalid file rollback, persistence, remove, no scene covering chat')
+  if (process.env.XUTU_TEST_MP4) {
+    const buf = await readFile(process.env.XUTU_TEST_MP4)
+    await upload.setInputFiles({ name: 'local.mp4', mimeType: 'video/mp4', buffer: buf })
+    const video = el('.scene-art video')
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0.1)
+    assert(await video.evaluate((v) => v.muted && v.loop && !v.paused))
+    await toggle('减少动效').click()
+    await page.waitForFunction(() => document.querySelector('video').paused)
+    await toggle('减少动效').click()
+    await page.waitForFunction(() => !document.querySelector('video').paused)
+    await page.reload()
+    await enter()
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0.1)
+    await trigger.click()
+    await role('移除自定义背景').click()
+    await video.waitFor({ state: 'detached' })
+    console.log('PASS muted local MP4, live pause/resume and persistence')
+  }
+  for (const [width, height] of [
+    [1440, 936],
+    [920, 670],
+    [510, 370],
+    [370, 680],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await wait(145)
+    const rect = await el('#xutu-looks').boundingBox()
+    assert(
+      rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height,
+      JSON.stringify(rect),
+    )
+    assert(await el('#xutu-looks').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
+  }
+  assert.deepEqual(issues, [])
+  console.log('PASS four window sizes, no external traffic or console errors')
+} catch (e) {
+  if (page) await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
+  throw e
+} finally {
+  await browser?.close()
+  server.closeAllConnections()
+  server.close()
+}
