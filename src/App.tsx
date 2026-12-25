@@ -11,14 +11,11 @@ import {
   PanelLeft,
   AlertTriangle,
   Boxes,
-  BookmarkPlus,
-  Check,
   ChevronDown,
   ChevronRight,
   CircleHelp,
   Command,
   Download,
-  FolderOpen,
   GitBranch,
   List,
   MoreHorizontal,
@@ -42,7 +39,6 @@ import {
   show,
   openChat,
   popup,
-  focusProject,
   projectName,
   saveCanvas,
   closePanel,
@@ -60,6 +56,7 @@ import Canvas, { Glyph } from './components/canvas/Canvas'
 import { Dialogs } from './Dialogs'
 import { Drawer } from './Drawer'
 import { ProjectMenu } from './ProjectMenu'
+import { ProjectStatus } from './ProjectStatus'
 
 function Header() {
   const { menu, list, active: activeForTab } = view()
@@ -93,47 +90,6 @@ function Header() {
         </button>
       )}
       <i className="divider" />
-      <div className="menu-parent project-parent">
-        <button className="title-btn" title="切换项目" onClick={() => toggle('project')}>
-          <span>{current.name}</span>
-          {current.example && <small>示例</small>}
-          <ChevronDown size={15} />
-        </button>
-        {menu === 'project' && (
-          <div className="dropdown projects">
-            <p>定位到画布上的项目</p>
-            <div className="project-list">
-              {projects.map((p) => (
-                <button
-                  key={p.id}
-                  className={p.id === id ? 'on' : ''}
-                  disabled={!!busy}
-                  onClick={() => {
-                    focusProject(p.id)
-                  }}
-                >
-                  <FolderOpen size={16} />
-                  <span>{p.name}</span>
-                  {p.id === id && <Check size={15} />}
-                </button>
-              ))}
-            </div>
-            <hr />
-            <button disabled={!!busy} onClick={() => dialog('new')}>
-              <Plus size={16} />
-              新建项目
-            </button>
-            <button onClick={() => dialog('memory')}>
-              <BookmarkPlus size={16} />
-              新建记忆块
-            </button>
-            <button onClick={() => dialog('edit', activeRoot())}>
-              <Settings2 size={16} />
-              编辑当前项目
-            </button>
-          </div>
-        )}
-      </div>
       {!activeForTab && (
         <div className="view-switch">
           {[false, true].map((v) => (
@@ -210,6 +166,7 @@ function Header() {
         <button className="primary add" title="从项目起点新建会话" onClick={() => branch()}>
           <Plus size={17} /> <span>新会话</span>
         </button>
+        <ProjectStatus />
       </div>
     </header>
   )

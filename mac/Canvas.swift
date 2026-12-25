@@ -4,6 +4,11 @@ import WebKit
 final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    // This borderless window mirrors an existing host frame. AppKit's normal
+    // placement adjustment would shift the overlay at the menu bar or Dock.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
     var onReturn: ((URL?) -> Void)?
     var onRetry: (() -> Void)?
     private let web: WKWebView
@@ -26,15 +31,11 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
         isRestorable = false
         isReleasedWhenClosed = false
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
+        isOpaque = true
+        backgroundColor = .windowBackgroundColor
+        hasShadow = false
         title = "叙图画布"
         guard let view = contentView else { return }
-        view.wantsLayer = true
-        view.layer?.cornerRadius = 12
-        view.layer?.masksToBounds = true
-        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         retry.target = self
         retry.action = #selector(reconnect)
         let back = NSButton(title: "返回 Codex", target: self, action: #selector(goBack))

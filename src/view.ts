@@ -14,6 +14,7 @@ import {
 } from './utils/projectGraph'
 import { dbState, activeRoot, switchProject } from './storage'
 import { mapFolds, setMapFold } from './folds'
+import { isTreeFolded, setTreeFolded, toggleTreeProject } from './projectTree'
 import { encodeBackup, encodeCanvas } from './utils/backup'
 import type { WorkspaceData } from './types/workspace'
 import type { Viewport } from '@xyflow/react'
@@ -57,6 +58,7 @@ type Visual = {
   popup: Popup | null
   edgeFocus: string
   projectFocus: string
+  projectPeek: string
   newPoint?: Popup['point']
   splitFocus: string[]
   lastSplit: { ids: string[]; before: WorkspaceData; after: WorkspaceData } | null
@@ -87,6 +89,7 @@ const defaults: Visual = {
   popup: null,
   edgeFocus: '',
   projectFocus: '',
+  projectPeek: '',
   newPoint: undefined,
   splitFocus: [],
   lastSplit: null,
@@ -120,6 +123,42 @@ export function focusProject(id: string) {
   const { codexHere } = see()
   resetView()
   show({ projectFocus: id, codexHere })
+}
+
+// A project name is a disclosure control. Keep the two small arrows available
+// for people who want to change just the tree or just the map.
+export function toggleProjectDisplay(id: string, source: 'tree' | 'map' | 'header' | 'overview') {
+  const { active, list, focusId, choosing, menu } = see()
+  const current = dbState.getState().id
+  if (!activeRoot(id)) return
+  if (active || list || focusId || choosing || (useModel.getState().busy && current !== id)) {
+    if (source === 'tree') toggleTreeProject(id)
+    return
+  }
+  const folded = source === 'tree' ? isTreeFolded(id) : mapFolds.getState().ids.includes(id)
+  // Making a project current must not collapse another open directory.
+  if (current !== id && !isTreeFolded(current)) setTreeFolded(current, false)
+  setTreeFolded(id, !folded)
+  setMapFold(id, !folded)
+  switchProject(id)
+  closePanel()
+  show({
+    menu: source === 'tree' && menu === 'tree' ? 'tree' : '',
+    projectPeek: source === 'tree' || source === 'header' ? id : '',
+    popup: null,
+    splitFocus: [],
+    edgeFocus: '',
+    reveal: '',
+    center: '',
+    projectFocus: '',
+  })
+}
+
+export function locateProject(id: string) {
+  if (!activeRoot(id)) return
+  setTreeFolded(id, false)
+  setMapFold(id, false)
+  focusProject(id)
 }
 export function popup(target: Popup) {
   show({ menu: 'context', popup: target, search: false, query: '', toast: '' })
@@ -209,6 +248,7 @@ export function showDesktopCard(id: string) {
     reveal: '',
     list: false,
     codexHere: id,
+    projectPeek: '',
     center: id,
     toast: '',
     popup: null,

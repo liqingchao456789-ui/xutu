@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core'
 const base = 'http://127.0.0.1:43127'
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath:
+    process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 })
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
@@ -116,13 +117,22 @@ async function rightClick(target) {
   await item('新建项目').waitFor()
   const rect = await menu.boundingBox()
   assert(
-    rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 1441 && rect.y + rect.height <= 901,
+    rect &&
+      rect.x >= 0 &&
+      rect.y >= 0 &&
+      rect.x + rect.width <= 1441 &&
+      rect.y + rect.height <= 901,
     'Context menu extends offscreen',
   )
 }
 async function chooseItem(text) {
   await item(text).click()
   await menu.waitFor({ state: 'hidden' })
+}
+async function locateProject(name) {
+  await rightClick(project(name))
+  await chooseItem('在画布定位')
+  await page.waitForTimeout(320)
 }
 async function record(text) {
   await draft.waitFor()
@@ -177,7 +187,8 @@ async function assertTree(name, expanded, total) {
   assert.equal(await group(name).locator('.tree button').count(), expanded ? total : 0)
 }
 async function foldTree(name, expanded, total) {
-  if ((await arrow(name).getAttribute('aria-expanded')) !== String(expanded)) await arrow(name).click()
+  if ((await arrow(name).getAttribute('aria-expanded')) !== String(expanded))
+    await arrow(name).click()
   await assertTree(name, expanded, total)
 }
 async function foldMap(name, expanded, total, otherCount) {
@@ -246,7 +257,8 @@ async function dragFoldedGroup(name) {
   assert.equal(after.data.nodes.length, before.data.nodes.length)
   for (const prior of before.data.nodes) {
     const next = after.data.nodes.find((n) => n.id === prior.id)
-    if (prior.data.projectId !== pid) assert.deepEqual(next, prior, 'Moving one group moved the other')
+    if (prior.data.projectId !== pid)
+      assert.deepEqual(next, prior, 'Moving one group moved the other')
     else {
       assert.deepEqual(next.data, prior.data)
       assert(
@@ -366,7 +378,9 @@ try {
   await expectMap(projectName, 1, demoCount)
   await assertTree(projectName, true, 3)
 
-  step('Right-click the inactive demo project and add a chat there without leaking draft or background')
+  step(
+    'Right-click the inactive demo project and add a chat there without leaking draft or background',
+  )
   await rightClick(project(sample))
   await chooseItem('新建对话')
   await record(otherNote)
@@ -406,8 +420,21 @@ try {
   await foldTree(projectName, true, 3)
 
   step('Confirm the demo still opens expanded and with only its own new message after reload')
+  await locateProject(sample)
+  await expectMap(sample, demoCount + 1, 4)
+  assert.deepEqual(await backup(), sampleAfter)
+  step('Toggle the full project name, keeping counts and the other group intact')
+  await project(sample).click()
+  await expectMap(sample, 1, 4)
+  await assertTree(sample, false, demoCount)
+  assert.equal(await page.locator('.project-status .title-btn em').innerText(), '已折叠')
+  assert.match(
+    await page.locator('.project-status .title-btn small').innerText(),
+    new RegExp(demoCount + ' 段对话'),
+  )
   await project(sample).click()
   await expectMap(sample, demoCount + 1, 4)
+  await assertTree(sample, true, demoCount)
   assert.deepEqual(await backup(), sampleAfter)
 
   step('Start a branch from the sidebar session of an inactive project')
@@ -447,12 +474,16 @@ try {
   assert.equal(noteId(branchedCanvas.data, viaTree, parent), added)
   assert.equal(branchedCanvas.data.nodes.find((n) => n.id === added).data.projectId, projectId)
   assert.equal(await card(added).getAttribute('data-owner'), projectId)
-  await project(sample).click()
+  await locateProject(sample)
   await expectMap(sample, sampleAfter.nodes.length, 5)
-  assert.deepEqual(await backup(), sampleAfter, 'Branch creation mutated the previously active project')
+  assert.deepEqual(
+    await backup(),
+    sampleAfter,
+    'Branch creation mutated the previously active project',
+  )
 
   step('Drag a folded project root and compare every stored position, including hidden sessions')
-  await project(projectName).click()
+  await locateProject(projectName)
   await expectMap(projectName, 5, demoCount + 1)
   await foldMap(projectName, false, 5, demoCount + 1)
   await settleMap()
@@ -462,7 +493,7 @@ try {
   assert.deepEqual(await backup(true), moved)
   await foldMap(projectName, true, 5, demoCount + 1)
   assert.deepEqual((await backup(true)).data, moved.data)
-  await project(sample).click()
+  await locateProject(sample)
   await expectMap(sample, demoCount + 1, 5)
   assert.deepEqual(await backup(), sampleAfter)
 

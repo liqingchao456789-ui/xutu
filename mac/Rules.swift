@@ -29,21 +29,30 @@ enum Policy {
     }
 }
 
-struct Placement: Codable, Equatable {
-    static let size = CGSize(width: 72, height: 32)
-    var x: CGFloat = 1
-    var y: CGFloat = 0.64
+// The host can extend underneath the Dock, span screens or reach one point
+// above visibleFrame. Only the launcher should be clamped to the usable area.
+struct HostFrames: Equatable {
+    let canvas: CGRect
+    let buttonArea: CGRect
 
     // CGWindow bounds use the upper-left corner of the primary display as origin.
-    static func visibleFrame(_ bounds: CGRect, primaryTop: CGFloat, screens: [CGRect]) -> CGRect? {
+    init?(_ bounds: CGRect, primaryTop: CGFloat, screens: [CGRect]) {
         let appKit = CGRect(x: bounds.minX, y: primaryTop - bounds.maxY,
                             width: bounds.width, height: bounds.height)
         // Small transient panels also have layer zero. Never put the canvas
         // on one of them, even if it briefly sits in front of the main window.
         let visible = screens.map { appKit.intersection($0) }
             .filter { !$0.isNull && $0.width >= 480 && $0.height >= 360 }
-        return visible.max { $0.width * $0.height < $1.width * $1.height }
+        guard let area = visible.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
+        canvas = appKit
+        buttonArea = area
     }
+}
+
+struct Placement: Codable, Equatable {
+    static let size = CGSize(width: 72, height: 32)
+    var x: CGFloat = 1
+    var y: CGFloat = 0.64
 
     // Store only the relative position in the space available for the button's origin.
     private static func travel(in frame: CGRect) -> CGRect {

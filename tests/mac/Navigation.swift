@@ -10,7 +10,6 @@ struct Navigation {
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         let window = CanvasWindow(store: .nonPersistent())
-        window.setFrame(CGRect(x: 0, y: 0, width: 1440, height: 890), display: false)
         window.ignoresMouseEvents = true
         window.alphaValue = 0
         let ids = ["00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"]
@@ -31,7 +30,18 @@ struct Navigation {
         Task { @MainActor in
             for index in 0..<3 {
                 let from = index % 2
+                let frame = [CGRect(x: 0, y: 0, width: 1512, height: 949),
+                             CGRect(x: 85, y: 72, width: 1180, height: 730),
+                             CGRect(x: 0, y: 0, width: 1440, height: 890)][index]
+                window.setFrame(frame, display: true)
                 window.orderFrontRegardless()
+                guard window.frame == frame, window.isOpaque,
+                      window.contentView?.bounds == CGRect(origin: .zero, size: frame.size),
+                      web.frame == window.contentView?.bounds,
+                      (window.contentView?.layer?.cornerRadius ?? 0) == 0 else {
+                    print("host bounds mismatch",frame,window.frame,web.frame);exit(8)
+                }
+                print("PASS opaque edge-to-edge WebKit frame",frame.size)
                 window.beginVisit(thread: ids[from])
                 window.loadCanvas(error: nil)
                 let check = """
@@ -57,6 +67,39 @@ struct Navigation {
                 }
                 guard state["ready"] as? Bool == true else {print("not centered",index,state);exit(4)}
                 print("PASS exact ID, centered card and selected sidebar row on visit",index)
+                if index == 0 {
+                    let group = """
+                    (() => {
+                      const row = document.querySelector('.current-project .nav-folder')
+                      const label = document.querySelector('header .project-status .title-btn')
+                      const root = Array.from(document.querySelectorAll('[data-project-root="true"]'))
+                        .find(n => n.dataset.owner === row?.closest('[data-project-id]')?.dataset.projectId)
+                      const hit = root?.querySelector('button.project-toggle')
+                      const state = label?.querySelector('em')?.textContent
+                      const same = label?.querySelector('span')?.textContent === '\(owners[from])'
+                        && label?.querySelector('small')?.textContent.includes('1 段对话')
+                      const visible = !!document.querySelector('[data-codex-current]')
+                      if (!same || !hit || row.getAttribute('aria-expanded') !== hit.getAttribute('aria-expanded')) return false
+                      if (visible !== (row.getAttribute('aria-expanded') === 'true')) return false
+                      if (visible !== (state === '已展开')) return false
+                      if (visible) row.click()
+                      else if (state === '已折叠') hit.click()
+                      else return false
+                      return true
+                    })()
+                    """
+                    for step in 0..<2 {
+                        let changed = try? await web.evaluateJavaScript(group) as? Bool
+                        guard changed == true else {print("project status inconsistent",step);exit(6)}
+                        try? await Task.sleep(nanoseconds: 340_000_000)
+                    }
+                    let restored = try? await web.evaluateJavaScript("""
+                        !!document.querySelector('article[data-codex-current]')
+                          && document.querySelector('header .title-btn em')?.textContent === '已展开'
+                    """) as? Bool
+                    guard restored == true else {print("project card did not reopen");exit(7)}
+                    print("PASS WebKit project header, collapse from tree and expand from root")
+                }
                 if index<2 {
                     _ = try? await web.evaluateJavaScript("""
                         document.querySelector('article[data-project-root="false"]:not([data-codex-current])').click()

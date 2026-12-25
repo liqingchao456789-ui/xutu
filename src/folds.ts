@@ -13,10 +13,16 @@ function saved(): string[] {
 }
 export const mapFolds = create<{ ids: string[] }>(() => ({ ids: saved() }))
 export function setMapFold(id: string, folded: boolean) {
+  setMapFolds([id], folded)
+}
+export function setMapFolds(projects: string[], folded: boolean) {
   const next = new Set(mapFolds.getState().ids)
-  if (next.has(id) === folded) return
-  if (folded) next.add(id)
-  else next.delete(id)
+  const before = next.size
+  for (const id of projects) {
+    if (folded) next.add(id)
+    else next.delete(id)
+  }
+  if (next.size === before) return
   const ids = [...next]
   mapFolds.setState({ ids })
   try {

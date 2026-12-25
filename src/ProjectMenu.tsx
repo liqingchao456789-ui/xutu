@@ -3,6 +3,7 @@ import { organize } from './Arrange'
 import {
   FolderPlus,
   LayoutGrid,
+  LocateFixed,
   BookmarkPlus,
   Send,
   Focus,
@@ -28,9 +29,10 @@ import {
   show,
   view,
   toggleFocus,
+  locateProject,
   type Popup,
 } from './view'
-import { isTreeFolded, toggleTreeProject, setTreeFolded } from './Navigator'
+import { isTreeFolded, toggleTreeProject, setTreeFolded } from './projectTree'
 import { mapFolds, setMapFold } from './folds'
 import { useModel } from './model'
 import { setNav, skin } from './layout'
@@ -194,6 +196,18 @@ export function ProjectMenu({ target }: { target: Popup }) {
       {!card && !edge && (
         <>
           <hr />
+          {(node || tree) && (
+            <button
+              role="menuitem"
+              disabled={disabled}
+              onClick={() => {
+                if (choose()) locateProject(id)
+              }}
+            >
+              <LocateFixed />
+              在画布定位
+            </button>
+          )}
           {canArrange && (
             <button role="menuitem" onClick={() => organize(tree || node ? id : undefined)}>
               <LayoutGrid />

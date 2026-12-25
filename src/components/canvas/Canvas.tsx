@@ -1,5 +1,6 @@
 import { skin } from '../../layout'
-import { mapFolds, setMapFold } from '../../folds'
+import { mapFolds, setMapFold, setMapFolds } from '../../folds'
+import { setTreeFolds } from '../../projectTree'
 import { useInsertion } from './useInsertion'
 import './connections.css'
 import { dbState, activeRoot } from '../../storage'
@@ -39,6 +40,7 @@ import {
   MessagesSquare,
   Waypoints,
   Plus,
+  Folder,
   FolderOpen,
   Scan,
   Minus,
@@ -76,6 +78,7 @@ import {
   see,
   show,
   toggle,
+  toggleProjectDisplay,
   toggleFocus,
   focusCamera,
   view,
@@ -97,7 +100,7 @@ function FoldButton({ project }: { project: string }) {
       type="button"
       className="fold-project nodrag nopan"
       aria-expanded={!folded}
-      title={folded ? '展开项目' : '折叠项目'}
+      title={folded ? '只在画布展开' : '只在画布折叠'}
       aria-label={folded ? '展开项目' : '折叠项目'}
       onClick={(event) => {
         event.stopPropagation()
@@ -124,6 +127,9 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
   )
   const pid = data.projectId!
   const root = id === 'root' || !!data.projectRoot
+  const mapFolded = mapFolds((s) => root && s.ids.includes(pid))
+  const inFocus = view((s) => root && !!s.focusId)
+  const foldHint = mapFolded ? '展开项目' : '折叠项目'
   const memory = data.memory
   const focused = view((s) => s.focusId === id)
   const here = view((s) => s.codexHere === id)
@@ -160,14 +166,15 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
       data-codex-current={here || undefined}
       data-memory={!!memory}
       data-project-root={root}
+      data-project-collapsed={root && !inFocus ? mapFolded : undefined}
       data-owner={pid}
       style={{ '--group': color } as React.CSSProperties}
     >
       {root ? (
         <>
           <div className="project-top">
-            <FolderOpen size={16} />
-            项目起点
+            {mapFolded && !inFocus ? <Folder size={16} /> : <FolderOpen size={16} />}
+            {mapFolded && !inFocus ? '已折叠' : '项目起点'}
             <span>{noteCount ? count + ' 对话 · ' + noteCount + ' 记忆' : count + ' 段会话'}</span>
             <FoldButton project={pid} />
           </div>
@@ -178,8 +185,20 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
             className="proxy-port"
             isConnectable={false}
           />
-          <h2 title={data.topic}>{data.topic}</h2>
-          <p>{data.brief || '点击设置项目说明'}</p>
+          <h2 title={data.topic}>
+            {inFocus ? (
+              data.topic
+            ) : (
+              <button
+                className="project-toggle"
+                aria-expanded={!mapFolded}
+                title={foldHint + '「' + data.topic + '」'}
+              >
+                {data.topic}
+              </button>
+            )}
+          </h2>
+          <p>{data.brief || (inFocus ? '右键编辑项目说明' : '点击' + foldHint)}</p>
         </>
       ) : memory ? (
         <>
@@ -458,6 +477,7 @@ function MapSurface() {
   const justInserted = insertion.chain
   const selected = view((s) => s.selected)
   const center = view((s) => s.center)
+  const projectPeek = view((s) => s.projectPeek)
   const opened = nodes.some((n) => n.id === selected) ? selected : ''
   const project = dbState((s) => s.id)
   const cameraKey = 'xutu.camera.all.v2'
@@ -682,6 +702,41 @@ function MapSurface() {
         return
       }
     }
+    // A directory click should not interrupt a readable view. Move only
+    // when the selected group is offscreen, obscured or too small to see.
+    if (projectPeek) {
+      show({ projectPeek: '' })
+      const b = box.current
+      const group = nodes.filter((n) => owner(n) === projectPeek)
+      const root = group.find(isRoot)
+      if (b && root) {
+        const v = rf.getViewport()
+        const visible = (n: ChatNode) => {
+          const x = n.position.x * v.zoom + v.x
+          const y = n.position.y * v.zoom + v.y
+          return (
+            x >= 5 &&
+            x + size.width * v.zoom <= b.clientWidth - 5 &&
+            y >= 12 &&
+            y + size.height * v.zoom <= b.clientHeight - 8
+          )
+        }
+        if (
+          v.zoom < 0.36 ||
+          !visible(root) ||
+          (group.length > 1 && !group.some((n) => !isRoot(n) && visible(n)))
+        ) {
+          const nearby = projectPreview(group)
+          if (nearby.length === 1) {
+            rf.setCenter(root.position.x + size.width / 2, root.position.y + size.height / 2, {
+              duration: 180,
+              zoom: Math.min(1.15, Math.max(0.68, v.zoom), (b.clientWidth - 56) / size.width),
+            })
+          } else frame(180, nearby)
+        }
+      }
+      return
+    }
     const focusProject = see().projectFocus
     if (focusProject) {
       initialized.current = true
@@ -691,9 +746,9 @@ function MapSurface() {
       const group = nodes.filter((n) => owner(n) === focusProject)
       frame(
         240,
-        (group.some((n) => isRoot(n) && n.data.catalog) ? group.slice(0, 5) : group).map(
-          (n) => n.id,
-        ),
+        group.some((n) => isRoot(n) && n.data.catalog)
+          ? projectPreview(group)
+          : group.map((n) => n.id),
       )
       return
     }
@@ -711,13 +766,7 @@ function MapSurface() {
         nodes.length > 15 &&
         nodes.some((n) => n.data.catalog && owner(n) === project)
       ) {
-        frame(
-          0,
-          nodes
-            .filter((n) => owner(n) === project)
-            .slice(0, 5)
-            .map((n) => n.id),
-        )
+        frame(0, projectPreview(nodes.filter((n) => owner(n) === project)))
       } else frame(0)
       return
     }
@@ -725,7 +774,30 @@ function MapSurface() {
       priorFit.current = fit
       frame()
     }
-  }, [ready, fit, edgeFocus, reveal, center, nodes.length])
+  }, [ready, fit, edgeFocus, reveal, center, projectPeek, nodes.length])
+  // A user-dragged distant node must not force the actual project down
+  // to a collection of unreadably small dots when it is disclosed.
+  function projectPreview(group: ChatNode[]) {
+    const root = group.find(isRoot)
+    if (!root) return group.map((n) => n.id)
+    const b = box.current
+    const limitX = Math.min(1300, Math.max(370, ((b?.clientWidth || 800) - 86) / 0.52 - size.width))
+    const limitY = Math.min(
+      740,
+      Math.max(210, ((b?.clientHeight || 550) - 165) / 0.52 - size.height),
+    )
+    const distance = (n: ChatNode) =>
+      Math.hypot(n.position.x - root.position.x, n.position.y - root.position.y)
+    const nearby = group
+      .filter(
+        (n) =>
+          n !== root &&
+          Math.abs(n.position.x - root.position.x) <= limitX &&
+          Math.abs(n.position.y - root.position.y) <= limitY,
+      )
+      .sort((a, b) => distance(a) - distance(b))
+    return [root.id, ...nearby.slice(0, 4).map((n) => n.id)]
+  }
   function remember(v: Viewport) {
     if (
       !measure.current ||
@@ -859,11 +931,18 @@ function MapSurface() {
           if (!drag && !moving && !choosing && !isRoot(n)) hoverNode(n.id)
         }}
         onNodeMouseLeave={() => hoverNode('')}
-        onNodeClick={(ev, n) =>
-          ev.shiftKey || choosing ? toggle(n.id) : inspect(n.id, ev.clientX, ev.clientY)
-        }
+        onNodeClick={(ev, n) => {
+          if (ev.shiftKey || choosing) return toggle(n.id)
+          if (isRoot(n)) {
+            if (!focusId && ev.detail < 2 && !(ev.target as Element).closest('.react-flow__handle'))
+              toggleProjectDisplay(owner(n), 'map')
+            return
+          }
+          inspect(n.id, ev.clientX, ev.clientY)
+        }}
         onNodeDoubleClick={(ev, n) => {
           if (
+            isRoot(n) ||
             choosing ||
             ev.shiftKey ||
             (ev.target as Element).closest('button,.react-flow__handle')
@@ -1033,7 +1112,9 @@ function MapSurface() {
             onClick={() => {
               closePanel()
               const collapse = projects.every((p) => !folds.includes(p.id))
-              for (const p of projects) setMapFold(p.id, collapse)
+              const ids = projects.map((p) => p.id)
+              setMapFolds(ids, collapse)
+              setTreeFolds(ids, collapse)
               reframe()
             }}
           >
@@ -1124,7 +1205,7 @@ function MapSurface() {
           {focusId
             ? '聚焦只改变显示范围 · Esc 退出'
             : folded
-              ? '点击项目箭头展开会话'
+              ? '点击项目展开会话'
               : '双击对话 · 拖动两端连线 · 拖块到线上插入 · 右键新建'}
         </div>
       )}

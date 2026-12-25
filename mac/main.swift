@@ -1,24 +1,26 @@
 import AppKit
 
 @MainActor
-private func hostWindow(of app: NSRunningApplication, checkUniqueness: Bool = false)
-    -> (id: CGWindowID, frame: CGRect, unique: Bool)? {
+private func hostWindow(of app: NSRunningApplication, matching: CGWindowID? = nil, checkUniqueness: Bool = false)
+    -> (id: CGWindowID, frames: HostFrames, unique: Bool)? {
     let screens = NSScreen.screens
     // Front-to-back, visible windows only. No titles, images, AX APIs or event monitors.
     guard !app.isHidden, !app.isTerminated, let top = screens.first?.frame.maxY,
           let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                kCGNullWindowID) as? [[String: Any]] else { return nil }
-    var first: (id: CGWindowID, frame: CGRect, unique: Bool)?
+    let visible = screens.map(\.visibleFrame)
+    var first: (id: CGWindowID, frames: HostFrames, unique: Bool)?
     for row in rows {
         guard row[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
               let id = row[kCGWindowNumber as String] as? CGWindowID,
+              matching == nil || matching == id,
               row[kCGWindowLayer as String] as? Int == 0,
               (row[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
               let bounds = row[kCGWindowBounds as String] as? [String: Any],
               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
-        if let frame = Placement.visibleFrame(rect, primaryTop: top, screens: screens.map(\.visibleFrame)) {
-            if let first { return (first.id, first.frame, false) }
-            first = (id, frame, true)
+        if let frames = HostFrames(rect, primaryTop: top, screens: visible) {
+            if let first { return (first.id, first.frames, false) }
+            first = (id, frames, true)
             if !checkUniqueness { break }
         }
     }
@@ -33,7 +35,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var host: NSRunningApplication?
     private var activeWindow: CGWindowID?
     private var openingUntil: TimeInterval = 0
-    private var target: CGRect?
+    private var target: HostFrames?
     private var position = Placement()
     private var enabled = true
     private var timer: Timer?
@@ -61,7 +63,7 @@ final class App: NSObject, NSApplicationDelegate {
         // Initialize WebKit out of view. The page waits for visibility before
         // discovering the local catalog. No input focus is taken at launch.
         let window = CanvasWindow()
-        if let target { window.setFrame(target, display: false) }
+        if let target { window.setFrame(target.canvas, display: false) }
         canvas = window
         connect(preload: true)
     }
@@ -121,42 +123,38 @@ final class App: NSObject, NSApplicationDelegate {
         let front = NSWorkspace.shared.frontmostApplication
         if let canvas, canvas.isVisible {
             if front == nil && ProcessInfo.processInfo.systemUptime < openingUntil { return }
-            if front?.processIdentifier == getpid(), host?.isTerminated == false, host?.isHidden == false {
-                if canvas.level != .normal { canvas.level = .normal }
-                return
-            }
-            // A nonactivating button can leave keyboard focus with Codex. Keep
-            // the canvas in place for this host, without repeatedly asking for
-            // focus. Clicking into the WebView then makes it the key window.
-            if let host, front == host, !host.isHidden, !host.isTerminated {
-                // AppKit may temporarily replace the covered main window
-                // with a transient window. Never follow that dialog.
-                if let target = hostWindow(of: host), target.id == activeWindow {
-                    if canvas.frame != target.frame { canvas.setFrame(target.frame, display: true) }
+            if let host, !host.isHidden, !host.isTerminated,
+               front == host || front?.processIdentifier == getpid() {
+                // Follow only the window we entered from, even when WebKit
+                // has keyboard focus or another Codex panel is in front.
+                if let activeWindow, let match = hostWindow(of: host, matching: activeWindow) {
+                    let rect = match.frames.canvas
+                    if canvas.frame != rect { canvas.setFrame(rect, display: true) }
                 }
-                if canvas.level != .floating { canvas.level = .floating }
+                let level: NSWindow.Level = front == host ? .floating : .normal
+                if canvas.level != level { canvas.level = level }
                 return
             }
             // Another app gained focus. Hide without trying to reactivate either app.
             canvas.orderOut(nil)
             goBack.isHidden = true
         }
-        guard enabled, let front, front.bundleIdentifier == Policy.hostApp, let frame = hostWindow(of: front)?.frame else {
+        guard enabled, let front, front.bundleIdentifier == Policy.hostApp, let frames = hostWindow(of: front)?.frames else {
             target = nil
             if panel.isVisible { panel.orderOut(nil) }
             return
         }
         host = front
-        target = frame
-        let rect = position.rect(in: frame)
+        target = frames
+        let rect = position.rect(in: frames.buttonArea)
         if rect != panel.frame { panel.setFrame(rect, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
     private func move(to point: CGPoint, final: Bool) {
         guard let target, panel.isVisible else { return }
-        position = Placement.at(point, in: target)
-        panel.setFrame(position.rect(in: target), display: true)
+        position = Placement.at(point, in: target.buttonArea)
+        panel.setFrame(position.rect(in: target.buttonArea), display: true)
         if final { save() }
     }
 
@@ -189,7 +187,7 @@ final class App: NSObject, NSApplicationDelegate {
         canvas = window
         window.onReturn = { [weak self] url in self?.returnToHost(url) }
         window.onRetry = { [weak self] in self?.connect() }
-        window.setFrame(current.frame, display: true)
+        window.setFrame(current.frames.canvas, display: true)
         window.hidesOnDeactivate = false
         goBack.isHidden = false
         window.level = .floating

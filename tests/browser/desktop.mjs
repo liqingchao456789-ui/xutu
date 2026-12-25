@@ -119,6 +119,17 @@ await context.route('**/*', async (route) => {
       if (catalogGate) await catalogGate.promise
       return route.fulfill({ json: { projects, threads, grouping: 'projects' } })
     }
+    if (req.method() === 'POST' && pathname === '/api/codex/watch') {
+      const { ids } = req.postDataJSON()
+      if (ids.some((id) => !bodies.includes(id))) issues.push('watch without a prior open')
+      return route.fulfill({
+        json: {
+          threads: threads
+            .filter((t) => ids.includes(t.id))
+            .map(({ id, updatedAt }) => ({ id, updatedAt })),
+        },
+      })
+    }
     if (req.method() === 'POST' && pathname === '/api/codex/sync') {
       const { id } = req.postDataJSON()
       bodies.push(id)
@@ -188,6 +199,34 @@ async function shot(name, ms = 550) {
   console.log(name, summary.zoom, summary.visible.length, 'visible cards')
 }
 const back = button('返回 Codex')
+const status = page.locator('header .project-status .title-btn')
+const folder = (name) => page.locator('.nav-folder').filter({ hasText: name })
+const projectRoot = (name) =>
+  page.locator('[data-project-root="true"]').filter({
+    has: page.getByRole('heading', { name, exact: true }),
+  })
+async function checkGroup(name, conversations, expanded) {
+  const target = folder(name)
+  await page.waitForFunction(
+    ({ name, expanded }) => {
+      const shown = document.querySelector('.current-project .nav-folder')
+      return (
+        shown?.querySelector('b').textContent === name && shown.ariaExpanded === String(expanded)
+      )
+    },
+    { name, expanded },
+  )
+  assert.equal(await status.locator(':scope > span').textContent(), name)
+  assert.equal(await status.locator('em').textContent(), expanded ? '已展开' : '已折叠')
+  assert.match(await status.locator('small').innerText(), new RegExp(conversations + ' 段对话'))
+  const id = await projectRoot(name).getAttribute('data-owner')
+  assert.equal(
+    await page.locator('[data-owner="' + id + '"][data-project-root="false"]').count(),
+    expanded ? conversations : 0,
+  )
+  assert.equal(await target.getAttribute('aria-expanded'), String(expanded))
+  assert.equal(await page.getByRole('dialog').count(), 0)
+}
 const marked = page.locator('[data-codex-current]')
 const viewport = () => page.locator('.react-flow__viewport').evaluate((el) => el.style.transform)
 async function enter(id) {
@@ -258,6 +297,38 @@ try {
   await enter(selected.id)
   await assertCentered(selected)
   await shot('entered')
+  const initialGraph = await graph()
+  await folder('工作室改造').click()
+  await checkGroup('工作室改造', 26, false)
+  await shot('folded')
+  await folder('工作室改造').click()
+  await checkGroup('工作室改造', 26, true)
+  await shot('folder-click')
+  const projectView = await viewport()
+  await projectRoot('工作室改造').locator('h2').click()
+  await checkGroup('工作室改造', 26, false)
+  await projectRoot('工作室改造').locator('p').click()
+  await checkGroup('工作室改造', 26, true)
+  await folder('工作室改造').press('Enter')
+  await checkGroup('工作室改造', 26, false)
+  await projectRoot('工作室改造').locator('.project-toggle').press('Space')
+  await checkGroup('工作室改造', 26, true)
+  assert.equal(await viewport(), projectView)
+  await status.click()
+  await shot('project-status')
+  assert(
+    await page.locator('header .projects').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  )
+  await page.locator('header .projects').getByText('26 段已启用 Codex 同步').waitFor()
+  await page
+    .locator('header .projects')
+    .getByRole('button', { name: '折叠项目', exact: true })
+    .click()
+  await checkGroup('工作室改造', 26, false)
+  await button('当前会话').click()
+  await assertCentered(selected)
+  await checkGroup('工作室改造', 26, true)
+  assert.deepEqual(await graph(), initialGraph)
   const camera = await viewport()
   await card(neighbor.title).click()
   assert.equal(await back.getAttribute('data-thread'), neighbor.id)
@@ -302,9 +373,17 @@ try {
   await button('查看全图').click()
   await shot('overview')
   assert.equal(await page.locator('[data-project-label]').count(), projects.length)
-  await button('查看项目「海岛旅行」').click()
+  const overview = await viewport()
+  const labels = page.locator('.project-labels')
+  await labels.getByRole('button', { name: '展开项目「海岛旅行」' }).click()
+  await checkGroup('海岛旅行', 14, true)
+  await labels.getByRole('button', { name: '折叠项目「海岛旅行」' }).click()
+  await checkGroup('海岛旅行', 14, false)
+  assert.equal(await viewport(), overview)
+  await status.click()
+  await page.locator('header .projects').getByRole('button', { name: '在画布定位' }).click()
   await page.waitForTimeout(400)
-  assert.equal(await card('海岛旅行 · 春季选题').count(), 1)
+  await checkGroup('海岛旅行', 14, true)
   assert.equal(await page.locator('[data-project-label]').count(), 0)
   await button('当前会话').click()
   await assertCentered(selected)
@@ -321,7 +400,9 @@ try {
   await assertCentered(extra)
   await shot('new')
   if (await button('全部展开').count()) await button('全部展开').click()
+  assert.equal(await page.locator('.nav-folder[aria-expanded="true"]').count(), projects.length)
   await button('全部收起').click()
+  assert.equal(await page.locator('.nav-folder[aria-expanded="true"]').count(), 0)
   await page.waitForTimeout(350)
   await enter(selected.id)
   await assertCentered(selected)
@@ -365,6 +446,44 @@ try {
   await enter(extra.id)
   await assertCentered(extra)
   await shot('narrow')
+  await page.getByTitle('显示侧栏').click()
+  await folder('深夜书店').click()
+  await checkGroup('深夜书店', 3, false)
+  await folder('深夜书店').click()
+  await checkGroup('深夜书店', 3, true)
+  await page.getByTitle('收起侧栏').click()
+  await status.click()
+  await shot('narrow-status')
+  assert(
+    await page.locator('header .projects').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  )
+  assert(
+    await page
+      .locator('.react-flow__viewport')
+      .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a > 0.4),
+  )
+  await status.click()
+  for (const width of [480, 390, 320]) {
+    await page.setViewportSize({ width, height: 630 })
+    assert(
+      await status.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const count = el.querySelector('small')
+        return (
+          r.right <= innerWidth &&
+          r.left > 0 &&
+          el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
+          count.scrollWidth <= count.clientWidth + 1 &&
+          el.querySelector('em').offsetWidth > 0
+        )
+      }),
+    )
+    await status.click()
+    assert(
+      await page.locator('header .projects').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await status.click()
+  }
   assert.deepEqual(bodies, [])
   await page.setViewportSize({ width: 1440, height: 960 })
   await enter(selected.id)
@@ -375,6 +494,12 @@ try {
   await page.locator('.drawer').getByText('只读取这一段', { exact: true }).waitFor()
   assert.equal(await back.getAttribute('data-thread'), neighbor.id)
   await page.locator('.drawer textarea').fill('还没写完的草稿')
+  await folder('工作室改造').click()
+  assert.equal(await folder('工作室改造').getAttribute('aria-expanded'), 'false')
+  await folder('候鸟观察').click()
+  assert.equal(await status.locator('span').textContent(), '工作室改造')
+  assert.equal(await page.locator('.drawer textarea').inputValue(), '还没写完的草稿')
+  assert.equal(await back.getAttribute('data-thread'), neighbor.id)
   await back.click()
   await enter(extra.id)
   await page.locator('.drawer').waitFor({ state: 'detached' })

@@ -10,16 +10,35 @@ struct RulesTests {
         let one = CGRect(x: 0, y: 0, width: 1600, height: 900)
         let two = CGRect(x: -1280, y: 100, width: 1280, height: 800)
         let cg = CGRect(x: 10, y: 30, width: 1200, height: 700)
-        let visible = Placement.visibleFrame(cg, primaryTop: 900, screens: [one, two])!
+        let normal = HostFrames(cg, primaryTop: 900, screens: [one, two])!
+        let visible = normal.buttonArea
+        precondition(normal.canvas == visible)
         let transient = CGRect(x: 34, y: 42, width: 290, height: 221)
-        precondition(Placement.visibleFrame(transient, primaryTop: 900, screens: [one]) == nil)
-        let main = [transient, cg].compactMap { Placement.visibleFrame($0, primaryTop: 900, screens: [one]) }.first
-        precondition(main == visible)
+        precondition(HostFrames(transient, primaryTop: 900, screens: [one]) == nil)
+        let main = [transient, cg].compactMap { HostFrames($0, primaryTop: 900, screens: [one]) }.first
+        precondition(main == normal)
         precondition(visible == CGRect(x: 10, y: 170, width: 1200, height: 700))
         let moved = cg.offsetBy(dx: -1300, dy: 0)
-        let second = Placement.visibleFrame(moved, primaryTop: 900, screens: [one, two])!
+        let left = HostFrames(moved, primaryTop: 900, screens: [one, two])!
+        precondition(left.canvas == visible.offsetBy(dx: -1300, dy: 0))
+        let second = left.buttonArea
         precondition(second.minX == two.minX && second.width == 1190)
-        precondition(Placement.visibleFrame(moved, primaryTop: 900, screens: [one]) == nil)
+        precondition(HostFrames(moved, primaryTop: 900, screens: [one]) == nil)
+        let spanning = HostFrames(cg.offsetBy(dx: -510, dy: 0), primaryTop: 900, screens: [one, two])!
+        precondition(spanning.canvas == visible.offsetBy(dx: -510, dy: 0))
+        precondition(spanning.buttonArea.width == 700)
+        let host = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        for safe in [CGRect(x: 46, y: 0, width: 1466, height: 948),
+                     CGRect(x: 0, y: 0, width: 1466, height: 948),
+                     CGRect(x: 0, y: 54, width: 1512, height: 894)] {
+            let maximized = HostFrames(host, primaryTop: 982, screens: [safe])!
+            precondition(maximized.canvas == CGRect(x: 0, y: 0, width: 1512, height: 949))
+            precondition(maximized.buttonArea == safe)
+            precondition(safe.contains(Placement().rect(in: maximized.buttonArea)))
+        }
+        let full = HostFrames(CGRect(origin: .zero, size: one.size), primaryTop: 900, screens: [one])!
+        precondition(full.canvas == one && full.buttonArea == one)
+        print("PASS complete host frame with Dock left/right/bottom, screen changes, spanning and fullscreen")
         let topLeft = Placement.at(CGPoint(x: -2000, y: 1700), in: visible)
         precondition(topLeft == Placement(x: 0, y: 1))
         let encoded = try JSONEncoder().encode(topLeft)

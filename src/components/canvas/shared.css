@@ -12,6 +12,23 @@
   border-top-color: var(--group);
   border-top-width: 4px;
 }
+.card.project .project-toggle {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: inherit;
+  padding: 0;
+  letter-spacing: inherit;
+  text-align: left;
+  background: transparent;
+}
+.card.project .project-toggle:focus-visible {
+  outline-offset: -2px;
+}
+.mapBox .card.project[data-project-collapsed='true'] .project-top {
+  color: var(--muted);
+}
 .mapBox .card.grouped .project-top > svg,
 .mapBox .card.grouped .card-title code {
   color: color-mix(in srgb, var(--group) 88%, var(--ink));
@@ -298,18 +315,18 @@
   }
 }
 .mapBox.overview .memory-card .card-title {
-  display:flex;
-  min-height:37px;
-  gap:9px;
+  display: flex;
+  min-height: 37px;
+  gap: 9px;
 }
 .mapBox.overview .memory-card h3 {
-  font-size:21px;
+  font-size: 21px;
 }
 .mapBox.overview .memory-card p.memory-text {
-  display:block;
-  margin-top:6px;
-  font-size:19px;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-  line-height:1.7;
+  display: block;
+  margin-top: 6px;
+  font-size: 19px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.7;
 }

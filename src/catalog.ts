@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { assistantRequest } from './assistantLink'
-import { setMapFold } from './folds'
+import { setMapFolds } from './folds'
 import { codexView, plugin } from './host'
 import { useModel } from './model'
 import { readBoard } from './project'
@@ -8,7 +8,7 @@ import { dbState, updateCatalog } from './storage'
 import { mergeCatalog, ignoreKey, projectRef, sessionRef, type Catalog } from './utils/catalogGraph'
 import { isRoot, owner } from './utils/projectGraph'
 import { desktopId, findDesktopCard } from './utils/codexNavigation'
-import { setTreeFolded } from './Navigator'
+import { setTreeFolded } from './projectTree'
 import { skin, setNav } from './layout'
 import { useFlowStore } from './stores/flowStore'
 import { see, show, revealNode, showDesktopCard } from './view'
@@ -146,7 +146,7 @@ export async function discover(manual = false) {
     const merged = mergeCatalog(board, list, ignored)
     if (merged.data !== board) {
       updateCatalog(merged.data, merged.initial ? merged.first : undefined)
-      for (const pid of merged.fold) setMapFold(pid, true)
+      setMapFolds(merged.fold, true)
       if (merged.initial && merged.first && !see().active)
         show((s) => ({
           fit: s.fit + 1,

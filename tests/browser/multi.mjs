@@ -308,6 +308,7 @@ try {
 
   log('Drag stay → AA, inherit in both AA and BB; reject BB → stay')
   await drag('stay', aa)
+  assert.match(await page.locator('.project-status .title-btn').getAttribute('aria-label'), /1 条跨项目连线/)
   await submit(aa, { linked: true })
   await submit(bb, { linked: true })
   await drag(bb, 'stay', true)
@@ -353,6 +354,7 @@ try {
   await card('walk').waitFor({ state: 'hidden' })
   await page.waitForTimeout(390)
   assert.equal(await page.locator('.shared-wire').count(), 1)
+  assert.match(await page.locator('.project-status .title-btn').getAttribute('aria-label'), /2 条跨项目连线/)
   await page.locator('.shared-wire').filter({ hasText: '跨项目 × 2' }).click()
   await sheet.locator('.bridge-route').first().waitFor()
   assert.equal(await sheet.locator('.bridge-route').count(), 2)

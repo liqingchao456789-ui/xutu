@@ -317,6 +317,7 @@ try {
   step('Inspect provenance, freeze the excerpt, then change the live memory')
   await fit()
   await memory.click()
+  assert.match(await page.locator('.project-status .title-btn').getAttribute('aria-label'), /1 条记忆/)
   const panel = page.locator('.inherit-panel')
   await button('查看原消息', panel).click()
   await drawer.locator('.message.found').filter({ hasText: original }).waitFor()

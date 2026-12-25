@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { create } from 'zustand'
+import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
 import { widget } from './host'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
@@ -24,7 +24,17 @@ import {
 import { useFlowStore } from './stores/flowStore'
 import { useModel } from './model'
 import { skin, setNav, changeLayout, layouts, type Layout } from './layout'
-import { dialog, view, openChat, show, branch, toggle, names, focusProject, see } from './view'
+import {
+  dialog,
+  view,
+  openChat,
+  show,
+  branch,
+  toggle,
+  names,
+  toggleProjectDisplay,
+  see,
+} from './view'
 import { owner, isRoot, isMemory } from './utils/projectGraph'
 import type { ChatNode } from './types/flow'
 import { dbState, activeRoot, switchProject } from './storage'
@@ -61,44 +71,6 @@ export function LayoutSwitch() {
   )
 }
 
-// Only explicit choices are stored. Untouched projects follow the current project.
-const treeKey = 'xutu.projectTree'
-const useTreeFolds = create<Record<string, boolean>>(() => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(treeKey) || '{}')
-    if (saved && typeof saved === 'object' && !Array.isArray(saved))
-      return Object.fromEntries(
-        Object.entries(saved).filter(([, value]) => typeof value === 'boolean'),
-      ) as Record<string, boolean>
-  } catch {
-    /* Browser storage may be unavailable. */
-  }
-  return {}
-})
-
-export function isTreeFolded(id: string) {
-  return useTreeFolds.getState()[id] ?? id !== dbState.getState().id
-}
-
-export function setTreeFolded(id: string, folded: boolean) {
-  const known = new Set(dbState.getState().projects.map((project) => project.id))
-  if (!known.has(id)) return
-  const next = Object.fromEntries(
-    Object.entries(useTreeFolds.getState()).filter(([key]) => known.has(key)),
-  )
-  next[id] = folded
-  useTreeFolds.setState(next, true)
-  try {
-    localStorage.setItem(treeKey, JSON.stringify(next))
-  } catch {
-    /* Keep the in-memory choice. */
-  }
-}
-
-export function toggleTreeProject(id: string) {
-  setTreeFolded(id, !isTreeFolded(id))
-}
-
 function visitProject(id: string) {
   if (id !== dbState.getState().id) {
     if (useModel.getState().busy) return false
@@ -122,7 +94,7 @@ function ProjectTree() {
     const group = scroll.current?.querySelector('.current-project')
     const row = group?.querySelector('.tree .current') ?? group?.querySelector('.project-row')
     row?.scrollIntoView({ block: 'nearest' })
-  }, [current, active, selected, codexHere, folds])
+  }, [current, active, selected, codexHere])
 
   return (
     <>
@@ -189,7 +161,7 @@ function ProjectTree() {
               <div className="project-row" data-tree-project={id}>
                 <button
                   className="fold-arrow"
-                  title={folded ? '展开项目' : '折叠项目'}
+                  title={folded ? '只展开目录' : '只折叠目录'}
                   aria-expanded={!folded}
                   aria-label={(folded ? '展开项目' : '折叠项目') + '「' + name + '」'}
                   onClick={(event) => {
@@ -201,11 +173,13 @@ function ProjectTree() {
                 </button>
                 <button
                   className="nav-folder"
-                  title={'定位项目「' + name + '」'}
+                  title={(folded ? '展开' : '折叠') + '「' + name + '」'}
+                  aria-expanded={!folded}
+                  aria-label={name}
                   aria-current={here ? 'true' : undefined}
-                  disabled={disabled}
-                  onClick={() => {
-                    if (visitProject(id)) focusProject(id)
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    toggleProjectDisplay(id, 'tree')
                   }}
                 >
                   <Folder size={15} />

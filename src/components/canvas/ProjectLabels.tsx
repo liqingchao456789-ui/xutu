@@ -3,8 +3,7 @@ import { Folder, FolderOpen } from 'lucide-react'
 import { useMemo } from 'react'
 import type { ChatNode } from '../../types/flow'
 import { isRoot, owner } from '../../utils/projectGraph'
-import { setMapFold } from '../../folds'
-import { focusProject, popup } from '../../view'
+import { toggleProjectDisplay, popup } from '../../view'
 
 // Below a quarter of full size even the larger overview type is hard to read.
 // Keep the names at screen size, without changing the nodes' saved geometry.
@@ -62,14 +61,12 @@ export function ProjectLabels({
           <button
             key={id}
             data-project-label={id}
-            aria-label={'查看项目「' + name + '」'}
-            title={name + ' · ' + count + ' 个块'}
+            aria-label={(folded ? '展开项目' : '折叠项目') + '「' + name + '」'}
+            aria-expanded={!folded}
+            title={(folded ? '展开' : '折叠') + '「' + name + '」 · ' + count + ' 个块'}
             aria-current={id === current ? 'true' : undefined}
             style={{ left, top, width: size }}
-            onClick={() => {
-              setMapFold(id, false)
-              focusProject(id)
-            }}
+            onClick={() => toggleProjectDisplay(id, 'overview')}
             onContextMenu={(event) => {
               event.preventDefault()
               popup({ x: event.clientX, y: event.clientY, project: id, node: root.id })
