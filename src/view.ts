@@ -40,6 +40,7 @@ export type Dialog =
   | 'delete'
   | 'delProject'
   | 'preview'
+  | 'codexContext'
   | ''
 export type Popup = {
   x: number

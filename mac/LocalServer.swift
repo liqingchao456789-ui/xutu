@@ -12,6 +12,27 @@ final class LocalServer {
     private enum Status { case ready, absent, conflict }
     private let collision = "43127 端口被占用或旧版叙图仍在运行。请先关闭旧服务，再重试。"
     private var child: Process?
+    private var input: FileHandle?
+    private var output: FileHandle?
+    private var buffer = Data()
+    private let writer = DispatchQueue(label: "xutu.context")
+    var contextReply: ((String) -> Void)?
+    var ownsService: Bool { child?.isRunning == true && input != nil }
+
+    func sendContext(_ line: String) {
+        guard ownsService, let input, !stopping else { return }
+        writer.async { try? input.write(contentsOf: Data((line + "\n").utf8)) }
+    }
+
+    private func received(_ data: Data) {
+        buffer.append(data)
+        while let end = buffer.firstIndex(of: 10) {
+            let value = String(decoding: buffer[..<end], as: UTF8.self)
+            buffer.removeSubrange(...end)
+            if value.hasPrefix("CTX ") { contextReply?(value) }
+        }
+        if buffer.count > 1024 { buffer.removeAll() }
+    }
     private var pending: Task<String?, Never>?
     private var stopping = false
     private let session: URLSession = {
@@ -91,9 +112,19 @@ final class LocalServer {
             guard let path = Bundle.main.path(forResource: "server", ofType: "mjs") else {
                 return "叙图服务文件缺失，请重新构建或安装应用。"
             }
-            let task = process(node, [path])
+            let task = process(node, [path, "--canvas-host"])
+            let incoming = Pipe(), outgoing = Pipe()
+            task.standardInput = incoming
+            task.standardOutput = outgoing
             do { try task.run() } catch { return "无法启动叙图服务，请检查 Node.js 是否可用。" }
             child = task
+            input = incoming.fileHandleForWriting
+            output = outgoing.fileHandleForReading
+            output?.readabilityHandler = { [weak self] handle in
+                let data = handle.availableData
+                if data.isEmpty { handle.readabilityHandler = nil; return }
+                DispatchQueue.main.async { self?.received(data) }
+            }
         }
         for _ in 0..<100 {
             try? await Task.sleep(nanoseconds: 150_000_000)
@@ -118,6 +149,8 @@ final class LocalServer {
 
     func stop() {
         stopping = true
+        try? input?.close()
+        output?.readabilityHandler = nil
         pending?.cancel()
         session.invalidateAndCancel()
         if let child, child.isRunning { child.terminate() }

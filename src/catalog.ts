@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { enterContext } from './codexContext'
 import { assistantRequest } from './assistantLink'
 import { setMapFolds } from './folds'
 import { play } from './codexMotion'
@@ -100,11 +101,14 @@ function onEntry(event: Event) {
   if (!visit || visit === catalog.getState().visit) return
   const entry = desktopId(detail?.threadId)
   catalog.setState({ visit, entry })
+  enterContext(detail?.inherit === true ? overlay : undefined, visit)
+  // Animate the decorative layer. The interactive graph must keep its own
+  // hit-test space even on an immediate return from a native modal.
   play(
-    document.querySelector('.app main'),
+    document.querySelector('.app .scene'),
     [
-      { opacity: 0.62, translate: '0 5px' },
-      { opacity: 1, translate: '0 0' },
+      { opacity: 0.72 },
+      { opacity: 1 },
     ],
     165,
   )
@@ -232,6 +236,7 @@ export function watchCatalog() {
     window.removeEventListener('focus', run)
     window.removeEventListener('xutu-resume', run)
     window.removeEventListener('xutu-entry', onEntry)
+    if (overlay) enterContext(undefined, '')
     for (const name of ['pointerdown', 'keydown', 'wheel'])
       window.removeEventListener(name, leaveCameraAlone, true)
     unsubscribe()

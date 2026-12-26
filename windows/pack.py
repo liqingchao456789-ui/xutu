@@ -45,7 +45,7 @@ def pack(destination, node_zip):
     for file in ['LICENSE.txt', 'NOTICE.txt']:
         copy(destination, 'WebView2-' + file, packages / 'microsoft.web.webview2' / sdk / file)
     res = destination / 'resources'
-    for file in ['server.mjs', 'bridge.mjs', 'codex-library.mjs', 'windows/paths.mjs', 'windows/host.mjs']:
+    for file in ['server.mjs', 'bridge.mjs', 'codex-library.mjs', 'native-context.mjs', 'xutu-submit.cjs', 'windows/paths.mjs', 'windows/host.mjs']:
         copy(res, file, ROOT / file)
     html = (ROOT / 'dist/index.html').read_text(encoding='utf-8')
     assets = re.findall(r'"/(assets/[\w-]+\.(?:js|css))"', html)

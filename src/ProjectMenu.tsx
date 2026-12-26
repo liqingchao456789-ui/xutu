@@ -3,6 +3,7 @@ import { organize } from './Arrange'
 import { onlyProject } from './codexPlaces'
 import { codexView } from './host'
 import { jumpToCodex, useDesktopJump } from './desktopJump'
+import { codexContext } from './codexContext'
 import {
   FolderPlus,
   FolderOpen,
@@ -48,6 +49,7 @@ export function ProjectMenu({ target }: { target: Popup }) {
   const panel = useRef<HTMLDivElement>(null)
   const { x, y, node, point, edge, tree, project: id } = target
   const jump = useDesktopJump(node || '')
+  const direct = codexContext((s) => s.supported && s.phase === 'ready')
   const busy = useModel((s) => !!s.busy)
   const project = dbState((s) => s.projects.find((p) => p.id === id))
   const current = dbState((s) => s.id)
@@ -131,7 +133,7 @@ export function ProjectMenu({ target }: { target: Popup }) {
             }}
           >
             <ArrowRight />
-            {memory ? '编辑记忆' : jump ? '画布内聊' : '进入对话'}
+            {memory ? '编辑记忆' : jump ? (direct ? '整理消息' : '画布内聊') : '进入对话'}
           </button>
           <button role="menuitem" onClick={() => toggleFocus(node)}>
             <Focus />

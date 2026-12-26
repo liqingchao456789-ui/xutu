@@ -176,6 +176,10 @@ export async function exerciseProjectLinks({
   assert.deepEqual(bodies, [])
   await page.locator('.toast').waitFor({ state: 'hidden' })
   await shot('project-sources', 120)
+  if (process.argv.includes('--context')) {
+    const { exerciseContext } = await import('./context.mjs')
+    return exerciseContext({page,card,button,shot,target,threads,bodies,turns})
+  }
   await button('预览').click()
   const prompt = dialog.locator('.prompt pre')
   await prompt.waitFor()

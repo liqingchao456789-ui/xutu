@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useChatStore } from './stores/chatStore'
 import { useFlowStore } from './stores/flowStore'
-import { resolveContext, isTransmitting } from './utils/inheritance'
+import { resolveContext, isTransmitting, desktopSources } from './utils/inheritance'
 import { isMemory, isRoot, owner } from './utils/projectGraph'
 import { spliceSession, reverseWire } from './utils/wiring'
 import {
@@ -36,6 +36,7 @@ import { readBoard, connect, flow } from './project'
 import type { ChatNode, TopicEdge } from './types/flow'
 import './scope.css'
 import { jumpToCodex, useDesktopJump } from './desktopJump'
+import { codexContext } from './codexContext'
 import { organize } from './Arrange'
 
 function sourceOnly(node: ChatNode | undefined) {
@@ -148,11 +149,19 @@ export function Pause({ id }: { id: string }) {
 }
 export function SourceList({ id }: { id: string }) {
   const { edges, nodes } = useFlowStore()
+  const enabled = codexContext((s) => s.supported && s.phase === 'ready')
+  const directOpen = useDesktopJump(id) && enabled
   const conversations = useChatStore((s) => s.conversations)
   const scope = useScope(nodes, id)
   const n = scope.byId.get(id)
   if (!n || sourceOnly(n)) return null
   const { sources, edgeIds } = resolveContext({ nodes, edges, conversations }, id)
+  const delivered = directOpen
+    ? desktopSources({ nodes, edges, conversations }, id).filter(
+        (s) => s.text || (s.mode === 'full' && s.node.data.catalog?.pending),
+      )
+    : sources
+  const active = new Set(delivered.map((s) => s.id))
   const participating = new Set(edgeIds)
   const viaOther = new Set(
     edges.filter((e) => e.target !== id && participating.has(e.id)).map((e) => e.source),
@@ -160,7 +169,7 @@ export function SourceList({ id }: { id: string }) {
   const inactiveDirect = new Set(
     edges.filter((e) => e.target === id && !participating.has(e.id)).map((e) => e.source),
   )
-  const waiting = sources.filter(
+  const waiting = delivered.filter(
     (s) => s.mode === 'full' && scope.byId.get(s.id)?.data.catalog?.pending,
   ).length
   const inbound = edges.filter((e) => e.target === id)
@@ -174,11 +183,13 @@ export function SourceList({ id }: { id: string }) {
         <p className="smallnote">只使用本段历史。恢复后沿用原来的连线和选择。</p>
       ) : (
         <div className="summaryline">
-          <span>画布提问 · {sources.length} 个来源</span>
+          <span>
+            {directOpen ? 'Codex 下一问' : '画布提问'} · {delivered.length} 个来源
+          </span>
           <span>
             {waiting
               ? waiting + ' 个待载入'
-              : sources.reduce((a, s) => a + s.content.length, 0).toLocaleString() + ' 字符'}
+              : delivered.reduce((a, s) => a + s.content.length, 0).toLocaleString() + ' 字符'}
           </span>
         </div>
       )}
@@ -187,6 +198,7 @@ export function SourceList({ id }: { id: string }) {
       )}
       <div className="sources-list">
         {sources.map((s) => {
+          const included = active.has(s.id)
           const edge = direct.get(s.id)
           const pending = scope.byId.get(s.id)?.data.catalog?.pending && s.mode === 'full'
           const info =
@@ -201,9 +213,13 @@ export function SourceList({ id }: { id: string }) {
                   {scope.heading(s.id)}
                 </summary>
                 <pre>
-                  {pending
-                    ? '预览或在画布提问时载入这段会话。'
-                    : s.content || '该来源暂时没有可传递的内容。'}
+                  {!included
+                    ? '这条连线保留在画布上，下次提问不会附加这项。'
+                    : pending
+                      ? directOpen
+                        ? '预览或跳转时载入这段会话。'
+                        : '预览或在画布提问时载入这段会话。'
+                      : s.content || '该来源暂时没有可传递的内容。'}
                 </pre>
                 {isMemory(scope.byId.get(s.id)) && (
                   <button className="memory-open" onClick={() => openChat(s.id)}>
@@ -239,11 +255,13 @@ export function SourceList({ id }: { id: string }) {
                   <span>间接 · {info}</span>
                 )}
                 <span>
-                  {pending
-                    ? '待载入'
-                    : s.content.length
-                      ? s.content.length.toLocaleString() + ' 字符'
-                      : '未发送'}
+                  {!included
+                    ? '不附加'
+                    : pending
+                      ? '待载入'
+                      : s.content.length
+                        ? s.content.length.toLocaleString() + ' 字符'
+                        : '未发送'}
                 </span>
               </div>
               {s.projectLink && edge && (
@@ -338,6 +356,8 @@ function MemoryDetails({ node }: { node: ChatNode }) {
 export function Inspect({ id }: { id: string }) {
   const side = view((s) => s.side)
   const jump = useDesktopJump(id)
+  const direct = codexContext((s) => s.supported && s.phase === 'ready')
+  const preparing = codexContext((s) => s.opening === id)
   const focused = view((s) => s.focusId === id)
   const current = useFlowStore((s) => s.nodes.find((n) => n.id === id))
   if (!current) return null
@@ -401,18 +421,20 @@ export function Inspect({ id }: { id: string }) {
             <button
               className={jump ? '' : 'primary'}
               onClick={() => openChat(id)}
-              title={jump ? '带着继承的上下文提问，或切分对话' : undefined}
+              title={jump ? '查看历史、摘取记忆或切分对话' : undefined}
             >
-              {jump ? '画布内聊' : '进入对话'}
+              {jump ? (direct ? '整理消息' : '画布内聊') : '进入对话'}
               {!jump && <ArrowRight size={14} />}
             </button>
             {jump && (
               <button
                 className="primary"
-                title="双击卡片也能打开原会话，不会发送消息"
+                title={
+                  direct ? '下次在原会话提问时附上连线资料' : '双击卡片也能打开原会话，不会发送消息'
+                }
                 onClick={() => jumpToCodex(id)}
               >
-                在 Codex 打开
+                {preparing ? '准备资料…' : '在 Codex 打开'}
                 <ArrowUpRight size={14} />
               </button>
             )}

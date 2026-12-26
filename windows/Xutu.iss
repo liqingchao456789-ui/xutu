@@ -2,8 +2,8 @@
 [Setup]
 AppId={{AF7669CC-8920-4F10-88BC-5C32872FEF71}
 AppName=叙图画布
-AppVersion=1.15.0
-AppVerName=叙图画布 1.15 测试版
+AppVersion=1.16.0
+AppVerName=叙图画布 1.16 测试版
 AppPublisher=Xutu
 AppPublisherURL=https://github.com/liqingchao456789-ui/xutu
 AppSupportURL=https://github.com/liqingchao456789-ui/xutu/issues

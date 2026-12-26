@@ -21,7 +21,7 @@ compiler=(/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 
 "$tmp/MakeIcon" "$contents/Resources/Xutu.icns"
 cp -X Info.plist "$contents/"
 /usr/bin/plutil -lint "$contents/Info.plist"
-cp -RX ../dist ../server.mjs ../bridge.mjs ../codex-library.mjs ../LICENSE "$contents/Resources/"
+cp -RX ../dist ../server.mjs ../bridge.mjs ../codex-library.mjs ../native-context.mjs ../xutu-submit.cjs ../LICENSE "$contents/Resources/"
 /usr/bin/xattr -cr "$app"
 /usr/bin/codesign --force --sign - --timestamp=none "$app"
 /usr/bin/codesign --verify --strict "$app"

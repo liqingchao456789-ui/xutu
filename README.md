@@ -1,10 +1,10 @@
 # 叙图 Xutu
 
-把同一批 Codex 会话铺在一张画布上。单击卡片看来源，双击已关联的卡片回到 Codex 原会话。拖动项目之间的连线，可以决定下一次在画布提问时引用哪些会话和记忆。
+把同一批 Codex 会话铺在一张画布上。单击卡片看来源，双击已关联的卡片回到 Codex 原会话。选择要共享的会话和记忆。启用「连线继承」后，在 Codex 原会话里直接提问即可引用它们。
 
-**[下载 Windows 安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.15.0-beta.1/Xutu-Setup-Windows-x64.exe)**  ·  [Windows 免安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.15.0-beta.1/xutu-codex-windows-x64.zip)  ·  [下载 Mac 版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.15.0-beta.1/xutu-codex-mac.zip)
+**[下载 Windows 安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.16.0-beta.1/Xutu-Setup-Windows-x64.exe)**  ·  [Windows 免安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.16.0-beta.1/xutu-codex-windows-x64.zip)  ·  [下载 Mac 版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.16.0-beta.1/xutu-codex-mac.zip)
 
-[1.15 测试版说明和 SHA-256](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.15.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/) · [Chrome、本地和 MCP 旧版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.12.0-beta.1)
+[1.16 测试版说明和 SHA-256](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.16.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/) · [Chrome、本地和 MCP 旧版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.12.0-beta.1)
 
 ![叙图夜航主题，虚构的工作室改造项目和会话连线](docs/codex-night.png)
 
@@ -56,7 +56,22 @@
 2. 把 Codex 切到前台，点窗口右侧的「画布」。当前对话会在画布居中，所属项目自动展开。浏览其他项目后，点顶部「当前会话」可再定位。窄窗口点左上角显示目录。切到其他应用时入口会隐藏。
 3. **单击看关联，双击回原会话。** 叙图按会话 ID 跳转，同名会话也能区分。也可先选中一张卡片，再点「返回 Codex」或按 ⌘W / Ctrl+W。没有选中可用的 Codex 会话时，返回原窗口。跳转依赖系统支持 [Codex 会话链接](https://learn.chatgpt.com/docs/app/commands)，不会发送问题或引用。
 4. 在 Codex 新建项目或会话，再回到画布即可刷新。画布可见时约每 15 秒检查一次。点「定位新会话」跳到新增的块，或按 ⌘K 或 Ctrl+K 搜索标题。可单独暂停自动发现或暂停一段对话的同步。删除画布中的自动会话只会在本机隐藏它，点「恢复隐藏项」可以重新发现。
-5. 需要带上连线内容时，单击卡片选「画布内聊」。先点「预览」，再点「发送到 Codex」，问题和引用才会写入关联的原会话并消耗额度。在 Codex 原生输入框提问时，叙图不会代加引用。在自动发现的项目下新建空白块并首次发送时，叙图会核对 Codex 项目 ID 和工作目录后新建会话。多目录或归属不明确时，请从 Codex 发起。画布里自行新建的项目、调整过的布局和连线只保存在叙图中。
+5. 要在原生输入框里带上连线资料，请先启用下方的可选功能。保持关闭时可单击卡片选「画布内聊」，先点「预览」，再点「发送到 Codex」。
+6. 在自动发现的项目下新建空白块并首次发送时，叙图会核对 Codex 项目 ID 和工作目录后新建会话。多目录或归属不明确时，请从 Codex 发起。画布里自行新建的项目、调整过的布局和连线只保存在叙图中。
+
+### 在 Codex 原会话提问时继承连线
+
+**默认关闭，仅限 Mac 和 Windows 桌面画布。** 需要支持 [UserPromptSubmit 的 Codex 版本](https://learn.chatgpt.com/docs/hooks)，叙图和 Codex 使用同一个本机用户目录。浏览器和旧版扩展没有安装入口。
+
+1. 在画布顶栏点「连线继承」→「安装本机钩子」，阅读系统提示后确认。叙图只添加自己的提交钩子。单纯浏览画布不会修改钩子设置。
+2. 在 Codex 的「设置 → Hooks」或输入框的审核提示中核对 `xutu-submit-…cjs`，自行决定是否信任。若列表还未刷新，可在保存工作后重新打开 Codex。回到画布点「重新检查」。看到「已启用」后再试。
+3. 单击目标卡片查看来源和预览，双击它或点「在 Codex 打开」。也可以选中卡片点顶栏「返回 Codex」。在原会话里像平常一样输入问题并发送。叙图不改输入框，不点发送，也不另建会话。快捷键关闭窗口仅用于返回。
+4. 每次跳转只为该 ID 的**下一问**准备一份资料。重新进画布、退出叙图或经过 30 分钟，未用的资料会失效。连线有变化时重新跳转即可。已经交给 Codex 的内容可能留在会话历史里，断线和移除钩子无法撤回。
+5. 暂停单个会话的「自动继承」可跳过它的资料。顶栏打开「自动继承」→「移除钩子」可以取消用户级注册。移动 Windows 便携目录、切换安装位置或卸载前，建议先移除，再在新位置按需安装。
+
+**资料和权限。** 启用会在 `$CODEX_HOME/hooks.json` 追加一项，未设置时使用用户主目录下的 `.codex`。原有文件在同级的 `xutu/` 目录保留备份，脚本和本机管道密钥也保存在这里。移除注册会保留这些本地文件。叙图不会替你信任脚本。Codex 每次提交问题都会向该本地脚本提供问题和会话标识，脚本不保存问题，不读取会话文件，只按 ID 通过本机管道接收一次待用资料。脚本不自行联网。确认发送后，问题和资料会一并交给你当前的 Codex 模型。
+
+**内容范围。** 只取有效连线允许的内容，按项目共享、指定消息、手写摘要、固定快照和独立记忆的规则筛选。完整共享的原生会话会在跳转前核对。超过 48 KB 时可先预览再选择「使用最近片段」，只截取长对话的末尾。也可缩小共享范围或仅打开原会话。切分和记忆摘录在「整理消息」里。
 
 两个桌面版都在原窗口上方显示画布，跟随它的尺寸变化。入口可沿窗口边缘拖动，位置保存在本机。两个版本都不会添加开机启动项。
 
@@ -184,7 +199,7 @@ Mac 版无需录屏或辅助功能权限，会启动或复用 `127.0.0.1:43127` 
 
 - 右键空白位置新建项目、会话或记忆块。项目可以分别折叠，折叠保留上下文关系。
 - 从右侧「＋」拖到已有对话即可连线。将对话块拖到另一条连线上，可把它插到前后两段之间。会形成循环的连接会被阻止。
-- 通过「画布内聊」打开关联会话后可以切分长对话，或在单条消息中选中文字，拖到「存为记忆」。新记忆默认独立，连到别的项目时只传递摘录的标题与正文。
+- 通过「整理消息」或「画布内聊」打开关联会话后可以切分长对话，或在单条消息中选中文字，拖到「存为记忆」。新记忆默认独立，连到别的项目时只传递摘录的标题与正文。
 - 选中卡片按 **F** 聚焦上游或下游，按 **⌘ K / Ctrl K** 跨项目搜索。修改连线会影响后续提问，已经生成的回复保持原样。
 
 ## 本地运行版
@@ -221,6 +236,7 @@ npm start
 - 已构建网页和扩展后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。
 - 浏览器测试使用隔离环境与虚构数据。把 `CHROMIUM` 环境变量设为支持加载扩展的 Chromium 或 Chrome for Testing 可执行文件路径，先停止占用 43130 端口的本机助手，依次运行 `node tests/browser/desktop.mjs`、`node tests/browser/catalog.mjs`、`node tests/browser/direct.mjs`、`node tests/browser/inline.mjs`、`node tests/browser/extension.mjs`、`node tests/browser/real-extension.mjs` 和 `node tests/browser/widget.mjs`。其他场景见操作手册。
 - 在有图形会话的 Mac 上，构建后运行 `node tests/mac/window.mjs`。它使用临时 WebKit 存储和虚构的同名会话，检查不同窗口大小下的四边覆盖、折叠、项目概况、多次进入画布的定位和返回链接，不会打开真实会话。
+- 可选继承使用 `native-context.mjs` 和 [本机提交脚本](xutu-submit.cjs)。运行 `node tests/browser/native.mjs --hooks-only` 用临时用户目录和本机模拟模型验证审核、续聊、回读和移除。运行 `node tests/browser/desktop.mjs --project-links --context` 可验证卡片双击、项目共享边界、超长预览和取消。所有安装和授权测试仅针对用后删除的配置。
 - 可选的本机互通测试使用 Codex CLI 和本地模拟模型。在已构建项目内，使用 `node tests/browser/native.mjs --projects-only` 测试新建项目与自动发现，使用 `node tests/browser/native.mjs --cross-only` 测试同一会话的双向读写，使用 `node tests/browser/native.mjs --ui-only` 测试独立版界面。Mac 默认使用 ChatGPT.app 附带的 CLI，可通过 `XUTU_TEST_CLI` 指定其他兼容的可执行文件。Windows 的临时 npm 目录与可执行文件设置见打包流程。测试使用临时 HOME 和 CODEX_HOME。
 
 ## 来源与许可

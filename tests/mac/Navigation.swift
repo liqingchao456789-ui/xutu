@@ -17,7 +17,11 @@ struct Navigation {
         guard let web = window.contentView?.subviews.compactMap({ $0 as? WKWebView }).first,
               !web.configuration.websiteDataStore.isPersistent else { fatalError("unexpected storage") }
         var count = 0
+        var submitted = false
         window.onReturn = { url in
+            if count == 3, let url {
+                guard window.openedMessage(url)?.hasSuffix(":"+ids[0]) == true else { exit(36) }
+            }
             let expected = count == 3 ? Policy.threadURL(ids[0]) : count < 2 ? Policy.threadURL(ids[1-count]) : nil
             guard expected == url else {
                 print("wrong return URL for visit",count, url?.absoluteString ?? "nil")
@@ -42,6 +46,25 @@ struct Navigation {
                     print("host bounds mismatch",frame,window.frame,web.frame);exit(8)
                 }
                 print("PASS opaque edge-to-edge WebKit frame",frame.size)
+                if index == 3 {
+                    var current = ""
+                    window.onContext = { line in
+                        if line.hasPrefix("visit:") { current = String(line.dropFirst(6)); return }
+                        guard let (req, op) = Policy.contextCommand(line, visit: current) else { exit(31) }
+                        var state = "ready"
+                        if op == "arm" {
+                            let value = line.components(separatedBy: ":").last!
+                            guard let data = Data(base64Encoded: value),
+                                  let payload = try? JSONSerialization.jsonObject(with: data) as? [String:String],
+                                  payload["thread"] == ids[0],
+                                  payload["text"]?.contains("本期使用冷色调") == true,
+                                  !submitted else { exit(32) }
+                            submitted = true
+                            state = "armed"
+                        } else if op != "status" { print("unexpected operation",op);exit(33) }
+                        window.receiveContext("CTX "+current+" "+req+" "+state)
+                    }
+                }
                 window.beginVisit(thread: ids[from])
                 window.loadCanvas(error: nil)
                 let check = """
@@ -218,6 +241,17 @@ struct Navigation {
                     try? await Task.sleep(nanoseconds: 220_000_000)
                 }
                 if index == 3 {
+                    let steps = [
+                      "document.querySelector('.context-control[data-state=ready]') && Array.from(document.querySelectorAll('.nav-folder')).find(n=>n.innerText.includes('虚构书展')).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:92,clientY:212}))",
+                      "Array.from(document.querySelectorAll('[role=menuitem]')).find(n=>n.innerText.includes('编辑项目')).click()",
+                      "(()=>{const text=document.querySelector('dialog textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(text,'本期使用冷色调');text.dispatchEvent(new Event('input',{bubbles:true}))})()",
+                      "document.querySelector('dialog form').requestSubmit()"
+                    ]
+                    for step in steps {
+                        do { _ = try await web.evaluateJavaScript(step) }
+                        catch { print("WebKit context fixture failed", step, error);exit(34) }
+                        try? await Task.sleep(nanoseconds: 180_000_000)
+                    }
                     _ = try? await web.evaluateJavaScript("""
                         document.querySelector('article[data-project-root="false"]:not([data-codex-current])')
                             .dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}))
@@ -228,6 +262,10 @@ struct Navigation {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
                 guard count == index+1 else { print("no return",index);exit(5) }
+                if index == 3 {
+                    guard submitted else { print("no context staged");exit(35) }
+                    print("PASS private context bridge, exact thread id, Unicode project brief before native jump")
+                }
             }
             print("PASS button, Cmd-W, ordinary return, direct double click to the exact native thread")
             exit(0)

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Xutu
@@ -13,6 +14,7 @@ namespace Xutu
         private readonly Process child = new Process();
         private readonly bool smoke;
         private bool started;
+        private readonly SemaphoreSlim channel = new SemaphoreSlim(1,1);
         public string Origin { get; private set; }
         public string Page => Origin + "/?codex=1&overlay=1";
         public string Key { get; }
@@ -75,11 +77,21 @@ namespace Xutu
         public async Task<string> Current(string visit)
         {
             if (!Running || !Guid.TryParseExact(visit, "D", out _)) return "";
-            await child.StandardInput.WriteLineAsync(visit);
-            string reply = await Response(3000);
+            string reply = await Exchange(visit,3000);
             string prefix = "ENTRY " + visit + " ";
             if (reply == null || !reply.StartsWith(prefix, StringComparison.Ordinal)) return "";
             return Host.Id(reply.Substring(prefix.Length));
+        }
+
+        public async Task<string> Exchange(string line, int timeout)
+        {
+            await channel.WaitAsync();
+            try {
+                if(!Running)return "";
+                await child.StandardInput.WriteLineAsync(line);
+                return timeout>0 ? await Response(timeout) : "";
+            }
+            finally { channel.Release(); }
         }
 
         public void Dispose()

@@ -1,3 +1,4 @@
+import { jumpToCodex } from './desktopJump'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Link2, RefreshCw } from 'lucide-react'
 import { assistantLink, connectAssistant } from './assistantLink'
@@ -75,6 +76,9 @@ export function ThreadBar({ node, empty }: { node: ChatNode; empty: boolean }) {
           <a
             href={'codex://threads/' + encodeURIComponent(ref)}
             title={'在 Codex 中打开原会话 · ' + ref}
+            onClick={(e) => {
+              if (jumpToCodex(id)) e.preventDefault()
+            }}
           >
             打开原会话
             <ArrowUpRight size={13} />

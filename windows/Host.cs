@@ -84,6 +84,16 @@ namespace Xutu
                 !text.StartsWith("open:"+visit+":",StringComparison.Ordinal))return "";
             return Id(text.Substring(42));
         }
+        public static string ContextAction(string text,string visit)
+        {
+            if(text==null || text.Length>150000 || Id(visit)=="" ||
+               !text.StartsWith("ctx:"+visit+":",StringComparison.Ordinal))return "";
+            var p=text.Split(':');
+            if(p.Length!=5 || Id(p[2])=="")return "";
+            if(p[3]=="arm")
+                return System.Text.RegularExpressions.Regex.IsMatch(p[4],@"\A[A-Za-z0-9+/]+=*\z")?"arm":"";
+            return p[4]=="" && (p[3]=="install"||p[3]=="remove"||p[3]=="status"||p[3]=="clear")?p[3]:"";
+        }
         public static string Thread(string url)
         {
             const string prefix="codex://threads/";

@@ -134,7 +134,7 @@ export function ProjectSharing({ source, target, edge }: SharingProps) {
       </div>
       <div className="muted">
         {enabled
-          ? '接收方在画布提问时会引用项目说明和勾选块的最新正文。'
+          ? '接收方可引用项目说明和勾选块的最新正文。'
           : '已暂停这条连线，保存后保留勾选内容。'}
         不追溯上游或记忆出处，也不自动转给下一个项目。打开 Codex 不会发送内容。
       </div>

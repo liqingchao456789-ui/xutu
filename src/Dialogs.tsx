@@ -1,14 +1,17 @@
 import { useExcerpt } from './inline'
 import { nativeMode, nativePrompt } from './nativeThreads'
 import { CatalogSources, pendingSources } from './CatalogSources'
+import { ContextSettings } from './ContextControl'
+import { codexContext } from './codexContext'
+import { useDesktopJump } from './desktopJump'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantLink } from './assistantLink'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { Rewire, WireActions, WirePicker, Switch } from './Inspect'
 import { ProjectSharing } from './ProjectSharing'
 import { X, Trash2, ArrowRight, GitBranch, ArrowDownToLine } from 'lucide-react'
 import type { TopicEdgeData } from './types/flow'
-import { isTransmitting, resolveContext, snapshotSource } from './utils/inheritance'
+import { desktopSources, isTransmitting, resolveContext, snapshotSource } from './utils/inheritance'
 import { chat, flow, emptyProject, readBoard } from './project'
 import { useFlowStore } from './stores/flowStore'
 import { useChatStore } from './stores/chatStore'
@@ -323,6 +326,8 @@ function EdgeForm({ id }: { id: string }) {
   )
 }
 function Preview({ id }: { id: string }) {
+  const ready = codexContext((s) => s.supported && s.phase === 'ready')
+  const direct = useDesktopJump(id) && ready
   const draft = view((s) => s.drafts[id]?.trim())
   const { nodes, edges } = useFlowStore()
   const conversations = useChatStore((s) => s.conversations)
@@ -338,6 +343,32 @@ function Preview({ id }: { id: string }) {
     )
   const sources = result.sources.filter((s) => s.content.trim())
   const mode = nativeMode(nodes.find((n) => n.id === id))
+  if (direct && (!draft || !view.getState().active)) {
+    const refs = desktopSources({ nodes, edges, conversations }, id).filter((s) => s.text)
+    return (
+      <div className="stack">
+        <div className="muted">
+          {refs.length
+            ? '双击后，下一次在 Codex 原会话提问时将附上这些资料。打开前会核对完整共享的会话。'
+            : '当前没有需要附加的连线资料。打开原会话后可直接提问。'}
+        </div>
+        {refs.length > 0 && (
+          <div className="prompt">
+            <section>
+              <b>连线背景 · {refs.length} 个来源</b>
+              <pre>{refs.map((s) => s.text).join('\n\n')}</pre>
+            </section>
+          </div>
+        )}
+        <div className="actions">
+          <button onClick={() => dialog('sources', id)}>管理来源</button>
+          <button className="primary" onClick={close}>
+            关闭
+          </button>
+        </div>
+      </div>
+    )
+  }
   if (mode)
     return (
       <div className="stack">
@@ -533,7 +564,12 @@ function Help() {
           <b>在 Codex 和画布之间切换</b>
           <div>
             点「画布」定位正在聊的会话。单击卡片看关联，双击已关联的卡片直接进入对应的 Codex
-            原会话。也可以单击后点「返回 Codex」。打开原会话不会发送消息或附带画布上下文。
+            原会话。也可以单击后点「返回 Codex」。跳转本身不会发送消息。
+          </div>
+          <div>
+            顶栏「连线继承」默认关闭。安装本机钩子并在 Codex 设置的 Hooks
+            页面审核后，双击卡片，在原会话直接提问即可。 连线资料仅为下一问准备一次，30
+            分钟有效。重新打开画布会取消待用资料，无法撤回原会话中已有的内容。
           </div>
         </>
       )}
@@ -542,7 +578,7 @@ function Help() {
         <div>
           画布会自动发现本机 Codex 项目和会话。按 ⌘K 搜索标题，或点「定位新会话」找到刚加入的块。
           {overlay &&
-            '需要带上连线内容提问或切分对话时，单击卡片后选「画布内聊」。未关联的会话仍在画布内打开。'}
+            '单击卡片后选「整理消息」可摘录记忆、切分会话。未启用连线继承时仍可用「画布内聊」。'}
         </div>
       ) : (
         <div>
@@ -635,7 +671,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.15.0 · 基于{' '}
+        叙图 1.16.0 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}
@@ -658,9 +694,15 @@ export function Dialogs() {
   const ref = useRef<HTMLDialogElement>(null)
   const busy = useModel((s) => s.busy)
   const storageFault = dbState((s) => s.error)
-  useEffect(() => {
-    if (modal) ref.current?.showModal()
-  }, [modal])
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    element.showModal()
+    // Release the browser's modal interaction lock before the overlay exits.
+    return () => {
+      if (element.open) element.close()
+    }
+  }, [!!modal])
   if (!modal) return null
   const titles = {
     handoff: '带回 ChatGPT',
@@ -679,6 +721,7 @@ export function Dialogs() {
     sources: pickingProjects ? '连接项目' : '接到前面',
     import: item === 'bind' ? '绑定已有会话' : widget ? '导入对话或项目' : '添加已有会话',
     preview: '上下文预览',
+    codexContext: '在 Codex 里继承上下文',
     delete: isMemory(nodeById(item)) ? '删除记忆' : '删除会话',
     delProject: '删除项目',
     help: '如何使用叙图',
@@ -734,6 +777,7 @@ export function Dialogs() {
           ))}
         {modal === 'help' && <Help />}
         {modal === 'preview' && <Preview id={item} />}
+        {modal === 'codexContext' && <ContextSettings id={item} />}
         {(modal === 'sources' || modal === 'after') && (
           <WirePicker id={item} after={modal === 'after'} />
         )}

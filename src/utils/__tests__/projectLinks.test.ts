@@ -6,7 +6,8 @@ import { nativePrompt, referenceDivider } from '../../nativeThreads'
 import { loadBoard, flow } from '../../project'
 import { decodeCanvas, encodeCanvas, encodeBackup } from '../backup'
 import { mergeCatalog, pendingSources } from '../catalogGraph'
-import { canWire, resolveContext, upstreamText } from '../inheritance'
+import { canWire, resolveContext, upstreamText, desktopSources } from '../inheritance'
+import { recentDesktopText } from '../desktopExcerpt'
 import {
   appendGraph,
   emptyBoard,
@@ -57,6 +58,66 @@ function fixture(...more: TopicEdge[]): WorkspaceData {
   return data
 }
 const ids = (d: WorkspaceData, to = 'b1') => resolveContext(d, to).sources.map((s) => s.id)
+
+describe('Codex submit background', () => {
+  it('sends only explicit upstream grants, omitting bare local roots and the target itself', () => {
+    const d = fixture(link(['a2', 'a3']))
+    d.nodes.find((n) => n.id === 'b')!.data.brief = ''
+    const entries = () => desktopSources(d, 'b1')
+    expect(entries().map((s) => s.id)).toEqual(['a', 'a2', 'a3'])
+    const text = entries()
+      .map((s) => s.text)
+      .join('\n')
+    expect(text).toContain('brief-a')
+    expect(text).toContain('assistant-a2')
+    expect(text).toContain('note-a')
+    expect(text).not.toMatch(/user-a1|user-b1|title-b|private-origin/)
+    for (const key of ['b1', 'a2'])
+      d.nodes.find((n) => n.id === key)!.data.external = {
+        provider: 'codex',
+        conversationId: 'same-thread',
+      }
+    expect(entries().map((s) => s.id)).toEqual(['a', 'a3'])
+    d.nodes.find((n) => n.id === 'b1')!.data.localOnly = true
+    expect(entries()).toEqual([])
+  })
+  it('offers an explicit recent excerpt while preserving grants, Unicode and complete fixed sources', () => {
+    const d = fixture(
+      link(['a2', 'a3']),
+      wire('c1', 'b1', { mode: 'selected', messageIds: ['c11'] }),
+    )
+    d.conversations.a2.messages[0].content = 'oldest' + '🎋<>\n'.repeat(40000)
+    const full = desktopSources(d, 'b1')
+    const recent = recentDesktopText(full)
+    expect(recent).not.toContain('oldest')
+    expect(recent).not.toContain('user-c1')
+    expect(recent).not.toContain('title-c1')
+    for (const included of [
+      '最近片段',
+      'assistant-a2',
+      'assistant-c1',
+      'note-a',
+      'brief-a',
+      'brief-b',
+    ])
+      expect(recent).toContain(included)
+    expect(decodeURIComponent(encodeURIComponent(recent))).toEqual(recent)
+    expect(
+      new TextEncoder().encode(JSON.stringify(recent).replace(/[<>]/g, '\\u003c')).length,
+    ).toBeLessThanOrEqual(47 * 1024)
+    expect(full.find((s) => s.id === 'a2')!.text).toContain('oldest')
+    d.conversations.c1.messages[1].content = '需完整保留'.repeat(8000)
+    expect(recentDesktopText(desktopSources(d, 'b1'))).toBe('')
+  })
+  it('keeps paused project edges and disconnected memories out of direct delivery', () => {
+    const grant = link(['a2', 'a3'])
+    const d = fixture(grant)
+    grant.data!.enabled = false
+    expect(desktopSources(d, 'b1').map((s) => s.id)).toEqual(['b'])
+    d.nodes.find((n) => n.id === 'b')!.data.brief = ''
+    expect(desktopSources(d, 'b1')).toEqual([])
+  })
+})
 
 describe('directed project sharing', () => {
   it('keeps the public example importable with one explicitly shared conversation and one memory', () => {

@@ -11,6 +11,9 @@ import {
 import { findDesktopCard, returnThread } from './utils/codexNavigation'
 import { useFlowStore } from './stores/flowStore'
 import { nativeState } from './nativeThreads'
+import { ContextControl } from './ContextControl'
+import { codexContext } from './codexContext'
+import { jumpToCodex } from './desktopJump'
 import { codexView, isWindows } from './host'
 import { useModel } from './model'
 import { view } from './view'
@@ -54,7 +57,17 @@ export function CatalogBar() {
               ? '回到 Codex 的「' + chosen!.data.topic + '」'
               : '返回原来的 Codex 窗口') + (isWindows ? ' · Ctrl+W' : ' · ⌘W')
           }
-          onClick={() => overlay?.postMessage('close')}
+          onClick={() => {
+            const state = codexContext.getState()
+            if (
+              destination &&
+              state.supported &&
+              (state.checking || state.phase !== 'off') &&
+              jumpToCodex(selected)
+            )
+              return
+            overlay?.postMessage('close')
+          }}
         >
           <ArrowLeft size={15} />
           返回 Codex
@@ -82,6 +95,7 @@ export function CatalogBar() {
         <RefreshCw className={busy ? 'spin' : ''} size={13} />
       </button>
       <span className="catalog-fill" />
+      {overlay && <ContextControl />}
       {!!entry && available && !active && (
         <button className="locate-entry" onClick={locateEntry} title="定位切换前的 Codex 会话">
           <LocateFixed size={14} />

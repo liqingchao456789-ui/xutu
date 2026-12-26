@@ -21,6 +21,19 @@ enum Policy {
         return threadURL(String(message.suffix(36)))
     }
 
+    static func contextCommand(_ message: String, visit: String) -> (String, String)? {
+        guard message.utf8.count <= 150000, message.hasPrefix("ctx:" + visit + ":"),
+              threadURL(visit) != nil else { return nil }
+        let parts = message.components(separatedBy: ":")
+        guard parts.count == 5, threadURL(parts[2]) != nil else { return nil }
+        if parts[3] == "arm" {
+            guard !parts[4].isEmpty, Data(base64Encoded: parts[4]) != nil else { return nil }
+        } else if !["install","remove","status","clear"].contains(parts[3]) || !parts[4].isEmpty {
+            return nil
+        }
+        return (parts[2], parts[3])
+    }
+
     // No arguments, percent escapes, extra path components or general URL dispatch.
     static func isThread(_ url: URL?) -> Bool {
         guard let value = url?.absoluteString else { return false }

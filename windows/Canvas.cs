@@ -209,6 +209,11 @@ namespace Xutu
                 string text;
                 try {text=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
                 if(text=="close"&&Visible&&!smoke)await Return();
+                var action=Host.ContextAction(text,visit);
+                if(action!=""&&Visible&&ready&&!closing&&(!entering||action=="status")&&!smoke) {
+                    await HandleContext(text,action);
+                    return;
+                }
                 string thread=Host.DirectThread(text,visit);
                 if(thread!=""&&Visible&&ready&&!entering&&!smoke)await Return(thread);
                 if(text!="ready")return;
@@ -231,18 +236,46 @@ namespace Xutu
         }
 
         private bool entering;
+        private async Task HandleContext(string text,string action)
+        {
+            var expected=visit;
+            var prefix="CTX "+expected+" "+text.Split(':')[2]+" ";
+            string reply=prefix+"unavailable";
+            try {
+                bool accepted=true;
+                if(action=="install"||action=="remove") {
+                    var prompt=action=="install"?
+                        "要在 Codex 用户配置 hooks.json 添加叙图钩子吗？每次提问时，Codex 会将输入交给本机脚本。脚本不保存问题，只向画布指定的会话提供连线背景。还需在 Codex 的设置中审核钩子。":
+                        "从 hooks.json 移除叙图钩子？其他钩子和已发送的对话保持原样。";
+                    accepted=MessageBox.Show(this,prompt,Text,MessageBoxButtons.OKCancel,
+                        MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.OK;
+                }
+                if(!Visible||closing||!Trusted||expected!=visit)return;
+                if(accepted) {
+                    string value=await service.Exchange(text,8000);
+                    if(value!=null&&value.StartsWith(prefix,StringComparison.Ordinal))reply=value;
+                } else reply=prefix+"cancelled";
+            } catch(Exception) { /* a closed pipe never enables inheritance */ }
+            if(!exiting&&Visible&&!closing&&Trusted&&expected==visit) {
+                var encoded=new JavaScriptSerializer().Serialize(reply);
+                try { await Browser.ExecuteScriptAsync("window.dispatchEvent(new CustomEvent('xutu-context',{detail:"+encoded+"}))"); }
+                catch(InvalidOperationException) {}
+            }
+        }
+
         private async Task EnterVisit()
         {
             if(entering||!Trusted||!Visible)return;
             entering=true;
             try {
                 visit=Guid.NewGuid().ToString("D");
+                if(!smoke)await service.Exchange("visit:"+visit,0);
                 current="";
                 if(!smoke && Host.Windows().Count==1)current=await service.Current(visit);
                 if(!Trusted||!Visible)return;
                 // Both strings have already passed strict canonical GUID checks.
                 await Browser.ExecuteScriptAsync("window.dispatchEvent(new CustomEvent('xutu-entry',{detail:{visit:'"+
-                    visit+"',threadId:'"+current+"'}}));window.dispatchEvent(new Event('xutu-resume'))");
+                    visit+"',threadId:'"+current+"',inherit:"+(smoke?"false":"true")+"}}));window.dispatchEvent(new Event('xutu-resume'))");
             } catch(Exception e) {if(!exiting)Debug.WriteLine(e.Message);}
             finally { entering=false; }
         }
@@ -266,9 +299,14 @@ namespace Xutu
                 if(!Host.Fits(target,out _))target=Host.Windows().FirstOrDefault();
                 if(id!="" && (explicitId!=null||id!=current||target==IntPtr.Zero)){
                     if(!Host.Open(id)) {
+                        await service.Exchange("visit:"+visit,0);
                         MessageBox.Show(this,"Windows 没有可用的 Codex 会话链接。请在 Codex 中打开这段对话。",Text);
                         if(target==IntPtr.Zero || explicitId!=null)return;
-                    } else {Hide();host=IntPtr.Zero;return;}
+                    } else {
+                        Hide();host=IntPtr.Zero;
+                        if(explicitId!=null)await service.Exchange("opened:"+expected+":"+id,0);
+                        return;
+                    }
                 }
                 if(target!=IntPtr.Zero){
                     Hide();host=IntPtr.Zero;Host.SetForegroundWindow(target);

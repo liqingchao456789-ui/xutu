@@ -281,6 +281,37 @@ async function refreshBatch(cards: ChatNode[]) {
   }
 }
 
+// Fetch only live full grants for a direct handoff. Excerpts and snapshots
+// use their authorized, local content and never trigger a full transcript read.
+export async function refreshDesktopSources(cards: ChatNode[], current: () => boolean) {
+  for (let i = 0; i < cards.length; i += 20) {
+    if (!current()) return false
+    const batch = cards.slice(i, i + 20)
+    if (batch.some((n) => n.data.catalog?.missing || writing.has(n.id))) return false
+    const start = Date.now()
+    const available = batch.filter((n) => !pending.has(n.id))
+    if (available.length) await refreshBatch(available)
+    while (batch.some((n) => pending.has(n.id)) && current() && Date.now() - start < 12000)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    for (const n of batch) {
+      const row = nativeState.getState().rows[n.id]
+      if (
+        !current() ||
+        !row?.at ||
+        row.at < start ||
+        row.error ||
+        row.conflict ||
+        row.locked ||
+        row.pending ||
+        !threadId(n) ||
+        threadId(node(n.id)) !== threadId(n)
+      )
+        return false
+    }
+  }
+  return true
+}
+
 // Only poll locally opted-in cards. The active thread is refreshed directly;
 // other threads use a lightweight index check, fetching bodies only on change.
 export function observeThreads(active: () => string) {

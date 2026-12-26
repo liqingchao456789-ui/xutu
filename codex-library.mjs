@@ -57,7 +57,7 @@ const writeArgs = [...restricted, ...[
 const uncertain = () => new LibraryError(502,
   '未能确认 Codex 已完成回复。请先同步原会话或从已有会话中核对，避免重复发送。')
 
-async function withLibrary(cli, signal, action, { writing = false, catalog = false } = {}) {
+async function withLibrary(cli, signal, action, { writing = false, catalog = false, listingHooks = false } = {}) {
   if (!cli) throw new LibraryError(503, '未找到可用的 Codex CLI。请先安装或更新 Codex。')
   const timeout = AbortSignal.timeout(writing ? 180_000 : 45_000)
   const stop = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -80,7 +80,7 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
     child.stdout.destroy()
   }
   try {
-    child = spawn(cli, ['app-server', '--stdio', '--disable', 'hooks', '--disable', 'plugins',
+    child = spawn(cli, ['app-server', '--stdio', ...(listingHooks ? [] : ['--disable', 'hooks']), '--disable', 'plugins',
       '--disable', 'apps', '-c', 'analytics.enabled=false', '-c', 'mcp_servers={}',
       '-c', 'check_for_update_on_startup=false', ...(writing ? writeArgs : [])],
     { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'ignore'], env, windowsHide: true })
@@ -107,6 +107,7 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
       return packet
     }
     async function rpc(method, params) {
+      if (listingHooks && !['initialize', 'hooks/list'].includes(method)) throw unreadable()
       if (stop.aborted) throw cancelled()
       const id = ++sequence
       if (method === 'turn/start') submitted = true
@@ -139,7 +140,7 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
       if ((finished.get(key) ?? turn.status) !== 'completed') throw uncertain()
     }
     const hello = await rpc('initialize', {
-      clientInfo: { name: 'xutu', title: '叙图', version: '1.15.0' },
+      clientInfo: { name: 'xutu', title: '叙图', version: '1.16.0' },
       capabilities: catalog ? { experimentalApi: true, requestAttestation: false } : null,
     })
     send({ method: 'initialized', params: {} })
@@ -162,6 +163,20 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
       child.once('close', () => clearTimeout(timer))
     }
   }
+}
+
+// This client may only initialize, list hooks, then exit. In particular never
+// start a session to check for trust, or attempt to grant trust ourselves.
+export function inspectPromptHook(cli, home, command) {
+  return withLibrary(cli, AbortSignal.timeout(4500), async (rpc, _, codexHome) => {
+    if (codexHome !== home) return 'unavailable'
+    const { data } = await rpc('hooks/list', { cwds: [tmpdir()] })
+    const matches = data?.[0]?.hooks?.filter(h =>
+      h.source === 'user' && h.eventName === 'userPromptSubmit' &&
+      h.handlerType === 'command' && h.command === command)
+    if (matches?.length !== 1 || !matches[0].enabled) return 'disabled'
+    return matches[0].trustStatus === 'trusted' ? 'ready' : 'review'
+  }, { listingHooks: true })
 }
 
 function eligible(thread) {

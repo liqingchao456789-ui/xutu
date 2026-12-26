@@ -28,6 +28,14 @@ namespace Xutu
                    Host.DirectThread("open:"+visit+":"+sample+"?extra",visit)!="" ||
                    Host.DirectThread("open:"+visit+":https://example.com",visit)!="")
                     throw new InvalidOperationException("Invalid direct navigation policy");
+                var ask="ctx:"+visit+":"+sample+":";
+                if(Host.ContextAction(ask+"status:",visit)!="status" ||
+                   Host.ContextAction(ask+"arm:e30=",visit)!="arm" ||
+                   Host.ContextAction(ask+"remove:",sample)!="" ||
+                   Host.ContextAction(ask+"install:some-path",visit)!="" ||
+                   Host.ContextAction(ask+"arm:e30=\n",visit)!="" ||
+                   Host.ContextAction(ask+"visit:",visit)!="")
+                    throw new InvalidOperationException("Invalid hook bridge policy");
                 if(Host.Thread(Host.Link(sample))!=sample||Host.Thread("codex://threads/"+sample+"?extra")!=""||
                    Host.Link("../task")!=null||Host.Export("https://example.com",service.Origin))
                     throw new InvalidOperationException("Invalid link policy");

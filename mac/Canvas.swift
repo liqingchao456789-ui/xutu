@@ -11,6 +11,7 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
     }
     var onReturn: ((URL?) -> Void)?
     var onRetry: (() -> Void)?
+    var onContext: ((String) -> Void)?
     private let web: WKWebView
     private let explanation = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "重新连接", target: nil, action: nil)
@@ -86,9 +87,42 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
         guard entryPending, clientReady, ready, isVisible, !web.isHidden,
               Policy.isCanvas(web.url) else { return }
         entryPending = false
+        onContext?("visit:" + visit)
         web.callAsyncJavaScript("""
-            window.dispatchEvent(new CustomEvent('xutu-entry', {detail:{threadId,visit}}))
-            """, arguments: ["threadId": entryThread, "visit": visit], in: nil, in: .page) { _ in }
+            window.dispatchEvent(new CustomEvent('xutu-entry', {detail:{threadId,visit,inherit}}))
+            """, arguments: ["threadId": entryThread, "visit": visit, "inherit": onContext != nil], in: nil, in: .page) { _ in }
+    }
+
+    func receiveContext(_ reply: String) {
+        guard isVisible, ready, !entryPending, !returning, Policy.isCanvas(web.url),
+              reply.hasPrefix("CTX " + visit + " ") else { return }
+        web.callAsyncJavaScript("""
+            window.dispatchEvent(new CustomEvent('xutu-context', {detail:reply}))
+            """, arguments: ["reply": reply], in: nil, in: .page) { _ in }
+    }
+
+    func openedMessage(_ url: URL) -> String? {
+        guard onContext != nil, returning, Policy.threadURL(url.lastPathComponent) == url else { return nil }
+        return "opened:" + visit + ":" + url.lastPathComponent
+    }
+
+    private func handleContext(_ value: String, request: String, action: String) {
+        if action == "install" || action == "remove" {
+            let confirm = NSAlert()
+            let installing = action == "install"
+            confirm.messageText = installing ? "启用 Codex 连线继承？" : "移除叙图的提交钩子？"
+            confirm.informativeText = installing
+                ? "将在你的 Codex 用户配置 hooks.json 添加一项。每次提问时，Codex 会将输入交给本机脚本。脚本不保存问题，只向画布指定的会话提供连线背景。还需在 Codex 的设置中审核钩子。"
+                : "只移除叙图在 hooks.json 的注册，其他钩子和已发送的对话保持原样。"
+            confirm.addButton(withTitle: installing ? "安装钩子" : "移除钩子")
+            confirm.addButton(withTitle: "取消")
+            let current = visit
+            confirm.beginSheetModal(for: self) { [weak self] result in
+                guard let self, self.visit == current, self.isVisible, !self.returning else { return }
+                if result == .alertFirstButtonReturn { self.onContext?(value) }
+                else { self.receiveContext("CTX " + current + " " + request + " cancelled") }
+            }
+        } else { onContext?(value) }
     }
 
     // The menu, Cmd-W and the web button share a single return decision.
@@ -153,6 +187,10 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
             sendEntry()
         } else if message.body as? String == "close" && trusted(message.frameInfo) {
             requestReturn()
+        } else if trusted(message.frameInfo), ready, !entryPending, !returning, onContext != nil,
+                  let value = message.body as? String,
+                  let (request, action) = Policy.contextCommand(value, visit: visit) {
+            handleContext(value, request: request, action: action)
         } else if trusted(message.frameInfo), ready, !entryPending, !returning,
                   let value = message.body as? String, let url = Policy.directThread(value, visit: visit) {
             returning = true

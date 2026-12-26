@@ -1,6 +1,8 @@
 import { assistantLink, connectAssistant } from './assistantLink'
 import { nativeMode, nativeState, referenceDivider } from './nativeThreads'
 import { ThreadBar } from './ThreadBar'
+import { codexContext } from './codexContext'
+import { useDesktopJump, jumpToCodex } from './desktopJump'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -21,7 +23,7 @@ import {
 import { useChatStore } from './stores/chatStore'
 import { useFlowStore } from './stores/flowStore'
 import { label, setConfig, submit, useModel } from './model'
-import { resolveContext } from './utils/inheritance'
+import { desktopSources, resolveContext } from './utils/inheritance'
 import { CatalogSources, pendingSources } from './CatalogSources'
 import { SourceList } from './Inspect'
 import { SplitNotice } from './Split'
@@ -43,6 +45,14 @@ export function Drawer({ id }: { id: string }) {
   const { config, busy, controller, codex } = useModel()
   const link = assistantLink()
   const mode = nativeMode(n)
+  const canJump = useDesktopJump(id)
+  const direct =
+    codexContext((s) => s.supported && s.phase === 'ready') &&
+    canJump &&
+    mode === 'live' &&
+    !draft &&
+    busy !== id
+  const preparing = codexContext((s) => s.opening === id)
   const sync = nativeState((s) => s.rows[id])
   const [localWeb, setLocalWeb] = useState(false)
   const originalId =
@@ -160,7 +170,15 @@ export function Drawer({ id }: { id: string }) {
         <div className="origin-top">
           <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
             <Layers2 size={15} />
-            {n.data.localOnly ? '已暂停继承' : sources.length + ' 个上游来源'}
+            {n.data.localOnly
+              ? '已暂停继承'
+              : direct
+                ? 'Codex 下一问 · ' +
+                  desktopSources({ nodes, edges, conversations }, id).filter(
+                    (s) => s.text || (s.mode === 'full' && s.node.data.catalog?.pending),
+                  ).length +
+                  ' 个来源'
+                : sources.length + ' 个上游来源'}
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
           <button className="leftgap" onClick={() => dialog('sources', id)}>
@@ -293,7 +311,7 @@ export function Drawer({ id }: { id: string }) {
           </div>
         )}
         {error && <div className="error">{error}</div>}
-        {mode && !needsLink && (
+        {mode && !needsLink && !direct && (
           <div className="thread-note">
             {mode === 'start'
               ? '首次发送会新建原生会话，已有文字作为参考。'
@@ -319,105 +337,121 @@ export function Drawer({ id }: { id: string }) {
             查看生成中的会话
           </button>
         )}
-        <div className="composer">
-          <MemoryDrop id={id} history={body} />
-          <textarea
-            ref={input}
-            aria-label="消息内容"
-            value={draft}
-            rows={3}
-            disabled={busy === id}
-            onChange={(e) => {
-              show({ drafts: { ...drafts, [id]: e.target.value } })
-              setError('')
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === 'Enter' &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                e.keyCode !== 229
-              ) {
-                e.preventDefault()
-                void send()
-              }
-            }}
-            placeholder={
-              widget
-                ? '记一条笔记，内容只留在画布中…'
-                : web
-                  ? '写下问题，按 Enter 预览原会话草稿…'
-                  : mode
-                    ? '继续在 Codex 中提问…'
-                    : notes
-                      ? '记录一条笔记，或切换到 AI 提问…'
-                      : '向当前对话提问，自动带上已启用的上游…'
-            }
-          />
-          <div className="composer-bar">
-            {mode && (
-              <button title="预览发送到 Codex 的内容" onClick={() => dialog('preview', id)}>
-                Codex · {mode === 'start' ? '新会话' : '原会话'}
+        {direct ? (
+          <div className="native-organize">
+            <MemoryDrop id={id} history={body} />
+            <div className="actions">
+              <span className="muted left">选中文字可摘录记忆</span>
+              <button className="primary" onClick={() => jumpToCodex(id)}>
+                {preparing ? '准备资料…' : '在 Codex 提问'}
               </button>
-            )}
-            {extension && originalId && (
-              <button onClick={() => setLocalWeb(!localWeb)} disabled={!!busy}>
-                {web ? '切换到本地问答' : '回到原会话模式'}
-              </button>
-            )}
-            {!widget && !mode && !web && (
-              <button title="模型设置" disabled={!!busy} onClick={() => dialog('model')}>
-                {notes ? '本地笔记 · 切换模型' : label(config)}
-                <ChevronDown size={14} />
-              </button>
-            )}
-            {!plugin && notes && codex && (
-              <button
-                disabled={!!busy}
-                title="切换到本机 Codex，提问会使用账号额度"
-                onClick={() => {
-                  setConfig({ ...config, provider: 'codex', model: '', apiKey: '' })
-                  input.current?.focus()
-                }}
-              >
-                用 Codex 提问
-              </button>
-            )}
-            {plugin && !web && !mode && (
-              <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>
-            )}
-            {busy === id ? (
-              <button className="primary icon" title="停止生成" onClick={() => controller?.abort()}>
-                <Square size={16} />
-              </button>
-            ) : (
-              <button
-                className="primary"
-                disabled={
-                  !draft.trim() ||
-                  !!busy ||
-                  blocked ||
-                  (needsLink && link.busy) ||
-                  (!!mode && !!(sync?.conflict || sync?.locked))
-                }
-                onClick={send}
-              >
-                {web
-                  ? '预览 ChatGPT 草稿'
-                  : needsLink
-                    ? '连接后提问'
-                    : mode
-                      ? '发送到 Codex'
-                      : notes
-                        ? '记录'
-                        : extension
-                          ? '提问'
-                          : '发送'}
-                <ArrowUp size={16} />
-              </button>
-            )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="composer">
+            <MemoryDrop id={id} history={body} />
+            <textarea
+              ref={input}
+              aria-label="消息内容"
+              value={draft}
+              rows={3}
+              disabled={busy === id}
+              onChange={(e) => {
+                show({ drafts: { ...drafts, [id]: e.target.value } })
+                setError('')
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  e.keyCode !== 229
+                ) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+              placeholder={
+                widget
+                  ? '记一条笔记，内容只留在画布中…'
+                  : web
+                    ? '写下问题，按 Enter 预览原会话草稿…'
+                    : mode
+                      ? '继续在 Codex 中提问…'
+                      : notes
+                        ? '记录一条笔记，或切换到 AI 提问…'
+                        : '向当前对话提问，自动带上已启用的上游…'
+              }
+            />
+            <div className="composer-bar">
+              {mode && (
+                <button title="预览发送到 Codex 的内容" onClick={() => dialog('preview', id)}>
+                  Codex · {mode === 'start' ? '新会话' : '原会话'}
+                </button>
+              )}
+              {extension && originalId && (
+                <button onClick={() => setLocalWeb(!localWeb)} disabled={!!busy}>
+                  {web ? '切换到本地问答' : '回到原会话模式'}
+                </button>
+              )}
+              {!widget && !mode && !web && (
+                <button title="模型设置" disabled={!!busy} onClick={() => dialog('model')}>
+                  {notes ? '本地笔记 · 切换模型' : label(config)}
+                  <ChevronDown size={14} />
+                </button>
+              )}
+              {!plugin && notes && codex && (
+                <button
+                  disabled={!!busy}
+                  title="切换到本机 Codex，提问会使用账号额度"
+                  onClick={() => {
+                    setConfig({ ...config, provider: 'codex', model: '', apiKey: '' })
+                    input.current?.focus()
+                  }}
+                >
+                  用 Codex 提问
+                </button>
+              )}
+              {plugin && !web && !mode && (
+                <button onClick={() => dialog('handoff', id)}>带回 ChatGPT</button>
+              )}
+              {busy === id ? (
+                <button
+                  className="primary icon"
+                  title="停止生成"
+                  onClick={() => controller?.abort()}
+                >
+                  <Square size={16} />
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={
+                    !draft.trim() ||
+                    !!busy ||
+                    blocked ||
+                    (needsLink && link.busy) ||
+                    (!!mode && !!(sync?.conflict || sync?.locked))
+                  }
+                  onClick={send}
+                >
+                  {web
+                    ? '预览 ChatGPT 草稿'
+                    : needsLink
+                      ? '连接后提问'
+                      : mode
+                        ? '发送到 Codex'
+                        : notes
+                          ? '记录'
+                          : extension
+                            ? '提问'
+                            : '发送'}
+                  <ArrowUp size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </aside>
   )

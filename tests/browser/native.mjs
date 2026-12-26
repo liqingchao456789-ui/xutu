@@ -1,4 +1,4 @@
-// Run: node tests/browser/native.mjs [--rpc-only|--sync-only|--cross-only|--projects-only|--ui-only]
+// Run: node tests/browser/native.mjs [--rpc-only|--sync-only|--cross-only|--projects-only|--ui-only|--hooks-only]
 // Local fixture only. No user profile, credentials, live model or real history.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -34,6 +34,8 @@ const exe = windows ? cli : join(root, 'isolated-codex'),
 for (const dir of [cwd, home, codex, temp]) await mkdir(dir)
 process.chdir(cwd)
 for (const key of Object.keys(process.env)) delete process.env[key]
+const hookFixture = process.argv[2] === '--hooks-only'
+const delivered = []
 const calls = []
 const replies = ['fixture-reply-one', 'fixture-reply-two']
 const local = createServer(async (req, res) => {
@@ -48,6 +50,10 @@ const local = createServer(async (req, res) => {
     const payload = req.headers['content-encoding'] === 'zstd' ? zlib.zstdDecompressSync(raw) : raw
     const modelRequest = JSON.parse(payload.toString('utf8'))
     console.log('tools', modelRequest.tools?.map((t) => t.name || t.type) ?? [])
+    if (hookFixture)
+      delivered.push(
+        modelRequest.input.filter((item) => JSON.stringify(item).includes('fixture-连线-29')),
+      )
     const text = JSON.stringify(modelRequest.input)
     const answer = text.includes('xutu-question-two') ? replies[1] : replies[0]
     calls.push({
@@ -181,6 +187,7 @@ async function rpcProcess(step, experimental = false) {
     'skill_mcp_dependency_install remote_plugin in_app_browser shell_snapshot'
   )
     .split(' ')
+    .filter((name) => !hookFixture || name !== 'hooks')
     .flatMap((name) => ['--disable', name])
   const cp = spawn(exe, ['app-server', '--stdio', ...disable], {
     cwd,
@@ -308,6 +315,67 @@ async function testRpc() {
   console.log(
     'PASS live CLI via local SSE: durable thread, continuation, original context and independent read',
   )
+}
+async function testHooks() {
+  const { createNativeContext } = await import('../../native-context.mjs')
+  const { syncThread } = await import('../../codex-library.mjs')
+  assert.equal(await realpath(process.env.CODEX_HOME), codex)
+  const ctx = createNativeContext({ home: codex, cli: exe })
+  const text = 'fixture-连线-29 原生提问的独立背景'
+  try {
+    const thread = await ask(null, prompts[0])
+    assert.equal(await ctx.run('status'), 'off')
+    assert.equal(await ctx.run('install'), 'review')
+    assert.equal(await ctx.run('arm', { thread, text }), 'review')
+    const meta = await rpcProcess(async (rpc) => {
+      const { data } = await rpc('hooks/list', { cwds: [cwd] })
+      assert.equal(data[0].hooks.length, 1)
+      return data[0].hooks[0]
+    }, true)
+    // Simulate user review ONLY in the newly created, throwaway fixture.
+    // No profile from the workstation or parent shell is accessible here.
+    assert.equal(await realpath(meta.sourcePath), join(codex, 'hooks.json'))
+    assert.equal(meta.trustStatus, 'untrusted')
+    assert.match(meta.command, /xutu-submit-[a-f0-9]{16}\.cjs/)
+    assert.equal(meta.eventName, 'userPromptSubmit')
+    await writeFile(
+      join(codex, 'config.toml'),
+      '\n[hooks.state.' +
+        JSON.stringify(meta.key) +
+        ']\ntrusted_hash=' +
+        JSON.stringify(meta.currentHash) +
+        '\n',
+      { flag: windows ? 'a' : 'wx' },
+    )
+    assert.equal(await ctx.run('status'), 'ready')
+    assert.equal(await ctx.run('arm', { thread, text }), 'armed')
+    assert(ctx.activate(thread))
+    const other = await ask(null, prompts[0])
+    assert.notEqual(other, thread)
+    assert.equal(await ask(thread, prompts[1]), thread)
+    assert.deepEqual(await read(thread), expected)
+    assert.deepEqual(
+      (await syncThread(exe, { id: thread }, AbortSignal.timeout(24000))).thread.messages,
+      expected,
+    )
+    assert.equal(await ask(thread, 'same-thread-followup'), thread)
+    assert.deepEqual(
+      delivered.map((items) => items.length),
+      [0, 0, 1, 1],
+    )
+    assert.equal(delivered[2][0].role, 'developer')
+    assert(JSON.stringify(delivered[2][0]).includes(text))
+    assert.equal(await ctx.run('arm', { thread: other, text }), 'armed')
+    assert(ctx.activate(other))
+    assert.equal(await ctx.run('remove'), 'off')
+    await ask(other, prompts[1])
+    assert.deepEqual(delivered.at(-1), [])
+    console.log(
+      'PASS local Codex hooks/list, opt-in, review, matching original session only, one use, ordinary prompts, history sync and removal',
+    )
+  } finally {
+    ctx.clear()
+  }
 }
 async function testLibrary() {
   const { syncThread, listThreads, readThreads } = await import('../../codex-library.mjs')
@@ -509,8 +577,18 @@ async function testUI() {
 try {
   await setup()
   const mode = process.argv[2] || '--cross-only'
-  if (!['--ui-only', '--rpc-only', '--sync-only', '--cross-only', '--projects-only'].includes(mode))
+  if (
+    ![
+      '--ui-only',
+      '--rpc-only',
+      '--sync-only',
+      '--cross-only',
+      '--projects-only',
+      '--hooks-only',
+    ].includes(mode)
+  )
     throw Error('Unknown test mode')
+  if (mode === '--hooks-only') await testHooks()
   if (mode === '--ui-only') await testUI()
   if (mode === '--rpc-only') await testRpc()
   if (mode === '--sync-only') await testLibrary()

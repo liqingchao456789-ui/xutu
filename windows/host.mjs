@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createThreadmapServer } from '../server.mjs'
+import { desktopContext } from '../native-context.mjs'
 import { findCandidates } from './paths.mjs'
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -34,8 +35,8 @@ export function currentThread(home = process.env.CODEX_HOME || join(homedir(), '
 function start() {
   const smoke = process.argv.includes('--smoke-test')
   const io = createInterface({ input: process.stdin, terminal: false })
-  let server
-  io.on('line', (line) => {
+  let server, context
+  io.on('line', async (line) => {
     if (!server) {
       line = line.trim()
       if (!/^[a-f0-9]{64}$/.test(line)) {
@@ -44,7 +45,9 @@ function start() {
         return
       }
       const opts = { windowKey: line, candidates: smoke ? [] : findCandidates() }
-      server = createThreadmapServer(opts)
+      server = createThreadmapServer({ ...opts, onLibrary: (cli) => {
+        if (!smoke) context = desktopContext(cli)
+      } })
       server.on('error', (e) => {
         console.log(e.code === 'EADDRINUSE' ? 'OCCUPIED' : 'FAILED')
         process.exit(1)
@@ -54,11 +57,15 @@ function start() {
       )
     } else if (uuid.test(line)) {
       console.log('ENTRY ' + line + ' ' + (smoke ? '' : currentThread()))
+    } else if (context) {
+      const reply = await context.line(line)
+      if (reply) console.log(reply)
     }
   })
   // The wrapper owns the write end. An ordinary quit or a wrapper crash closes
   // the pipe. Never leave the application serving a user's library on its own.
   io.on('close', () => {
+    context?.clear()
     server?.close()
     server?.closeAllConnections()
     process.stdin.pause()

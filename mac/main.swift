@@ -114,9 +114,17 @@ final class App: NSObject, NSApplicationDelegate {
     private func connect(preload: Bool = false) {
         Task {
             let error = await service.connect()
+            configureContext()
             notice.title = error ?? "叙图画布 · 本机服务已连接"
             if preload || canvas?.isVisible == true { canvas?.loadCanvas(error: error) }
         }
+    }
+
+    private func configureContext() {
+        canvas?.onContext = nil
+        guard service.ownsService else { return }
+        canvas?.onContext = { [weak self] in self?.service.sendContext($0) }
+        service.contextReply = { [weak self] in self?.canvas?.receiveContext($0) }
     }
 
     @objc private func refresh() {
@@ -185,6 +193,7 @@ final class App: NSObject, NSApplicationDelegate {
         if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
         let window = canvas ?? CanvasWindow()
         canvas = window
+        configureContext()
         window.onReturn = { [weak self] url in self?.returnToHost(url) }
         window.onRetry = { [weak self] in self?.connect() }
         window.setFrame(current.frames.canvas, display: true)
@@ -211,7 +220,11 @@ final class App: NSObject, NSApplicationDelegate {
             config.activates = true
             config.addsToRecentItems = false
             config.createsNewApplicationInstance = false
-            NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: config)
+            let opened = canvas.openedMessage(url)
+            NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: config) { [weak self] app, error in
+                guard error == nil, app?.bundleIdentifier == Policy.hostApp, let opened else { return }
+                DispatchQueue.main.async { self?.service.sendContext(opened) }
+            }
         } else {
             host.activate(options: [])
         }

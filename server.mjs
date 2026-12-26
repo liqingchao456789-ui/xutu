@@ -226,11 +226,12 @@ export async function desktopCatalog(result, home = process.env.CODEX_HOME || jo
 }
 export function createThreadmapServer({
   dist = join(import.meta.dirname, 'dist'), candidates = cliCandidates, helper = false,
-  libraryCLI, windowKey
+  libraryCLI, windowKey, onLibrary
 } = {}) {
   const gate = helper ? createBridge() : null
   const cli = detectCLI(candidates)
   const library = libraryCLI ?? cli ?? candidates[0]
+  onLibrary?.(library)
   const writing = new Set()
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -322,10 +323,24 @@ export function createThreadmapServer({
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const helper = process.argv.includes('--helper')
   const port = helper ? 43130 : Number(process.env.PORT || 43127)
-  const server = createThreadmapServer({ helper })
+  const desktop = !helper && process.argv.includes('--canvas-host')
+  let library
+  const server = createThreadmapServer({ helper, onLibrary: (cli) => { library = cli } })
+  if (desktop) {
+    const { desktopContext } = await import('./native-context.mjs')
+    const { createInterface } = await import('node:readline')
+    const context = desktopContext(library)
+    const io = createInterface({ input: process.stdin, terminal: false })
+    io.on('line', async value => {
+      const reply = await context.line(value)
+      if (reply) console.log(reply)
+    })
+    io.on('close', () => { context.clear(); server.close(); server.closeAllConnections(); process.exit(0) })
+  }
   server.on('error', (error) => {
     console.error(error.code === 'EADDRINUSE' ? '本地端口已被占用。' : '无法启动本地服务。')
     process.exitCode = 1
+    if (desktop) process.exit(1)
   })
   server.listen(port, HOST, () => console.log(helper ? '叙图助手已启动。请保留此窗口，回到扩展点击「连接本机」。按 Control+C 停止。' : '叙图  http://' + HOST + ':' + server.address().port))
 }

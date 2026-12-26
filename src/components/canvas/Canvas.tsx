@@ -1396,7 +1396,7 @@ function MapSurface() {
           <Waypoints size={15} />
           {activeMemory
             ? allEdges.filter((e) => e.source === active).length + ' 个直连会话'
-            : hl.size + ' 个上游来源'}
+            : hl.size + ' 个上游节点'}
           <button className="icon" title="回到当前会话" onClick={locate}>
             <Focus size={15} />
           </button>

@@ -227,6 +227,23 @@ export function upstreamText(data: WorkspaceData, id: string) {
     .filter(s => s.content.trim()).map(s => labeled(s, nodes.get(s.id)!)).join('\n\n');
 }
 
+/** The receiving thread already has its own history. A directory entry
+ * with only the default project name isn't a reason to activate a hook. */
+export function desktopSources(data: WorkspaceData, id: string) {
+  const nodes = new Map(data.nodes.map(n => [n.id, n]));
+  const target = nodes.get(id);
+  const ref = target?.data.external?.conversationId?.toLowerCase();
+  if (!target || isRoot(target) || isMemory(target) || target.data.localOnly) return [];
+  return resolveContext(data, id).sources.flatMap(source => {
+    const node = nodes.get(source.id)!;
+    if (isRoot(node) && owner(node) === owner(target) && !node.data.brief?.trim() &&
+        source.content === project(node)) return [];
+    if (ref && source.mode === 'full' && node.data.external?.provider === 'codex' &&
+        node.data.external.conversationId?.toLowerCase() === ref) return [];
+    return [{ ...source, node, text: source.content.trim() ? labeled(source, node) : '' }];
+  });
+}
+
 /** Capture upstream text and the local thread now; future reads need no live nodes. */
 export function snapshotSource(data: WorkspaceData, id: string): string {
   const node = data.nodes.find(n => n.id === id);
