@@ -27,13 +27,21 @@ const marker = /xutu-submit-[a-f0-9]{16}\.cjs/
 function quote(path) {
   if (!isAbsolute(path) || /[\x00-\x1f]/.test(path)) throw Error('invalid path')
   if (windows) {
-    if (/["%!^&|<>]/.test(path)) throw Error('unsupported cmd path')
+    if (!/^[A-Za-z]:\\/.test(path) || /["%!^&|<>$\x60]/.test(path))
+      throw Error('unsupported cmd path')
     return '"' + path + '"'
   }
   return "'" + path.replaceAll("'", "'\\''") + "'"
 }
 function handler(node, file) {
-  const command = quote(node) + ' ' + quote(file)
+  let command = quote(node) + ' ' + quote(file)
+  if (windows) {
+    // A leading quoted executable is a string expression in PowerShell.
+    // Start with an unquoted, fully qualified system shell in both shells.
+    const root = process.env.SystemRoot
+    if (!/^[a-z]:\\[a-z0-9_\\.-]+$/i.test(root)) throw Error('invalid SystemRoot')
+    command = join(root, 'System32', 'cmd.exe') + ' /d /s /c call ' + command
+  }
   return { type: 'command', command, timeout: 4, additionalContextLimit: 0 }
 }
 function inspectFile(file, dir = false) {

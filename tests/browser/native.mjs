@@ -5,7 +5,16 @@ import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { mkdtemp, mkdir, writeFile, realpath, rm, readFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  realpath,
+  rm,
+  readFile,
+  copyFile,
+  readdir,
+} from 'node:fs/promises'
 import { join, isAbsolute } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -27,7 +36,7 @@ if (windows) {
 const root = await realpath(await mkdtemp(join(tmpdir(), 'xutu-native19-')))
 const cwd = join(root, 'empty-project'),
   home = join(root, 'home'),
-  codex = join(root, 'codex'),
+  codex = join(root, process.argv[2] === '--hooks-only' ? 'codex 测试 profile' : 'codex'),
   temp = join(root, 'tmp')
 const exe = windows ? cli : join(root, 'isolated-codex'),
   log = join(root, 'cli.log')
@@ -207,6 +216,17 @@ async function rpcProcess(step, experimental = false) {
       const line = await lines.next()
       if (line.done) throw Error('CLI exited prematurely')
       const packet = JSON.parse(line.value)
+      if (hookFixture && packet.method === 'hook/completed') {
+        const { status, durationMs, entries } = packet.params.run
+        console.log(
+          'Offline hook:',
+          status,
+          durationMs,
+          entries.map((e) => e.kind),
+        )
+        if (status !== 'completed')
+          console.log(entries.map((e) => e.text.replaceAll(root, '...').slice(0, 180)))
+      }
       if (packet.method && packet.id != null)
         throw Error('Unexpected app-server request ' + packet.method)
       if (packet.method === 'error') console.error('TURN error', packet.params.error.message)
@@ -320,7 +340,12 @@ async function testHooks() {
   const { createNativeContext } = await import('../../native-context.mjs')
   const { syncThread } = await import('../../codex-library.mjs')
   assert.equal(await realpath(process.env.CODEX_HOME), codex)
-  const ctx = createNativeContext({ home: codex, cli: exe })
+  const node = windows ? join(home, '桌面 app', 'node.exe') : process.execPath
+  if (windows) {
+    await mkdir(join(home, '桌面 app'))
+    await copyFile(process.execPath, node)
+  }
+  const ctx = createNativeContext({ home: codex, cli: exe, node })
   const text = 'fixture-连线-29 原生提问的独立背景'
   try {
     const thread = await ask(null, prompts[0])
@@ -348,6 +373,27 @@ async function testHooks() {
       { flag: windows ? 'a' : 'wx' },
     )
     assert.equal(await ctx.run('status'), 'ready')
+    // Exercise the OS pipe separately from Codex's configured Windows shell.
+    const dir = join(codex, 'xutu')
+    const file = (await readdir(dir)).find((n) => n.endsWith('.cjs'))
+    assert(file)
+    assert.equal(await ctx.run('arm', { thread, text }), 'armed')
+    assert(ctx.activate(thread))
+    const script = spawn(node, [join(dir, file)], {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    const exit = once(script, 'close')
+    script.stdin.end(
+      JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: thread, prompt: 'mock' }),
+    )
+    let direct = ''
+    script.stdout.setEncoding('utf8')
+    for await (const chunk of script.stdout) direct += chunk
+    assert.equal((await exit)[0], 0)
+    assert(JSON.parse(direct).hookSpecificOutput.additionalContext.includes(text))
+    console.log('PASS native OS pipe with a Unicode profile path and standalone handler')
     assert.equal(await ctx.run('arm', { thread, text }), 'armed')
     assert(ctx.activate(thread))
     const other = await ask(null, prompts[0])
