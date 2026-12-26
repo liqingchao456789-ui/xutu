@@ -27,20 +27,19 @@ const marker = /xutu-submit-[a-f0-9]{16}\.cjs/
 function quote(path) {
   if (!isAbsolute(path) || /[\x00-\x1f]/.test(path)) throw Error('invalid path')
   if (windows) {
-    if (!/^[A-Za-z]:\\/.test(path) || /["%!^&|<>$\x60]/.test(path))
-      throw Error('unsupported cmd path')
-    return '"' + path + '"'
+    // Reject other shells' operators and PowerShell's typographic quotes.
+    if (!/^[A-Za-z]:\\/.test(path) || /["%!^&|<>\x60\u2018-\u201f]/.test(path))
+      throw Error('unsupported Windows path')
+    return "'" + path.replaceAll("'", "''") + "'"
   }
   return "'" + path.replaceAll("'", "'\\''") + "'"
 }
 function handler(node, file) {
   let command = quote(node) + ' ' + quote(file)
   if (windows) {
-    // A leading quoted executable is a string expression in PowerShell.
-    // Start with an unquoted, fully qualified system shell in both shells.
-    const root = process.env.SystemRoot
-    if (!/^[a-z]:\\[a-z0-9_\\.-]+$/i.test(root)) throw Error('invalid SystemRoot')
-    command = join(root, 'System32', 'cmd.exe') + ' /d /s /c call ' + command
+    // Windows Codex uses PowerShell. The event is data on stdin, never a
+    // command argument. Only the two fixed, quoted paths appear in the call.
+    command = '[Console]::In.ReadToEnd() | & ' + command
   }
   return { type: 'command', command, timeout: 4, additionalContextLimit: 0 }
 }
@@ -73,7 +72,7 @@ function replace(file, previous, next, dir) {
   }
 }
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v)
-function readConfig(file, ours) {
+function readConfig(file) {
   const raw = optional(file)
   const config = raw === null ? {} : JSON.parse(raw)
   if (!object(config) || ('hooks' in config && !object(config.hooks))) throw Error('invalid hooks')
@@ -86,8 +85,7 @@ function readConfig(file, ours) {
   )
     throw Error('invalid handlers')
   const owned = groups.filter((g) => g.hooks.some((h) => marker.test(h.command ?? '')))
-  if (owned.length > 1 || (owned.length && !isDeepStrictEqual(owned[0], { hooks: [ours] })))
-    throw Error('edited hook')
+  if (owned.length > 1) throw Error('duplicate hook')
   return { config, raw, groups, index: groups.indexOf(owned[0]) }
 }
 
@@ -198,9 +196,11 @@ export function createNativeContext({
       if (action !== 'status') clear()
       if (action === 'clear') return 'cleared'
       const current = generation
-      const entry = handler(node, script)
-      const { config, raw, groups, index } = readConfig(file, entry)
+      const { config, raw, groups, index } = readConfig(file)
+      // Ordinary navigation must still work where hook installation is unsupported.
       if (action !== 'install' && index < 0) return 'off'
+      const entry = handler(node, script)
+      if (index >= 0 && !isDeepStrictEqual(groups[index], { hooks: [entry] })) return 'conflict'
       if (action === 'install' || action === 'remove') {
         if (!inspectFile(home, true)) throw Error('missing home')
         if (!inspectFile(dir, true)) mkdirSync(dir, { mode: 0o700 })

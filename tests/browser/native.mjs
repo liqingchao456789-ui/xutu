@@ -122,7 +122,16 @@ async function setup() {
   const env = {
     PATH: windows ? join(winRoot, 'System32') : '/usr/bin:/bin:/usr/sbin:/sbin',
     ...(windows
-      ? { SystemRoot: winRoot, TEMP: temp, TMP: temp, LOCALAPPDATA: home, APPDATA: home }
+      ? {
+          // PowerShell uses PATHEXT to launch console programs with stdin attached.
+          SystemRoot: winRoot,
+          PATHEXT: '.COM;.EXE;.BAT;.CMD',
+          ComSpec: join(winRoot, 'System32', 'cmd.exe'),
+          TEMP: temp,
+          TMP: temp,
+          LOCALAPPDATA: home,
+          APPDATA: home,
+        }
       : {}),
     HOME: home,
     USERPROFILE: home,
@@ -346,8 +355,10 @@ async function testHooks() {
     await copyFile(process.execPath, node)
   }
   const ctx = createNativeContext({ home: codex, cli: exe, node })
-  const text = 'fixture-连线-29 原生提问的独立背景'
+  const text = 'fixture-连线-29 原生提问的独立背景 🖼️ ' + '上下文🌲'.repeat(3500) + ' 结尾'
   try {
+    prompts[1] += ' 这是隔离测试问题。'
+    expected[2].content = prompts[1]
     const thread = await ask(null, prompts[0])
     assert.equal(await ctx.run('status'), 'off')
     assert.equal(await ctx.run('install'), 'review')

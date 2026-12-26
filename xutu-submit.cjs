@@ -69,12 +69,17 @@ async function submit() {
   input = ''
   if (hook_event_name !== 'UserPromptSubmit' || !validId(session_id)) return
   const text = await receive(readKey(__dirname), session_id.toLowerCase())
-  if (text)
-    process.stdout.write(
-      JSON.stringify({
-        hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text },
-      }),
-    )
+  if (!text) return
+  const json = JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text },
+  })
+  // Windows PowerShell's native output code page varies by system.
+  // Escape UTF-16 code units, including both halves of surrogate pairs.
+  process.stdout.write(
+    process.platform === 'win32'
+      ? json.replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
+      : json,
+  )
 }
 if (require.main === module) {
   // Missing, disabled, expired or closed canvas: ordinary Codex question.

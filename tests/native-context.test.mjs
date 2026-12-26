@@ -99,6 +99,13 @@ test('no writes until opt-in, preserve user hooks and never grant trust', async 
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), original)
   assert.equal(await ctx.run('remove'), 'off')
 })
+test('an unsupported installation path does not affect normal navigation when off', async (t) => {
+  const { ctx, home } = await fixture(t, { node: 'relative/path' })
+  assert.equal(await ctx.run('status'), 'off')
+  assert.equal(await ctx.run('install'), 'conflict')
+  assert.equal(await ctx.run('status'), 'off')
+  assert.deepEqual(await readdir(home), [])
+})
 test('only the intended next UserPromptSubmit can fetch the background, including under concurrency', async (t) => {
   const { dir, ctx, ask } = await fixture(t)
   assert.equal(await ctx.run('install'), 'ready')

@@ -45,6 +45,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native project test failed.' }
           node tests/browser/native.mjs --cross-only
           if ($LASTEXITCODE) { throw 'Native sync test failed.' }
+          node --test tests/native-context.test.mjs
+          if ($LASTEXITCODE) { throw 'Local context handoff tests failed.' }
           node tests/browser/native.mjs --hooks-only
           if ($LASTEXITCODE) { throw 'Native context hook test failed.' }
       - name: Build, launch and test both portable and installed editions
