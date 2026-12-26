@@ -56,6 +56,8 @@ export interface TopicEdgeData {
   enabled?: boolean;
   mode?: 'full' | 'reference' | 'selected' | 'summary' | 'snapshot';
   messageIds?: string[];
+  /** Explicit grants on one directed project-to-project link. Never whole-project access. */
+  projectItems?: string[];
   snapshot?: string;
   [key: string]: unknown;
 }

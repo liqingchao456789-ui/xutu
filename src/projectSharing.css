@@ -1,0 +1,96 @@
+.project-sharing {
+  gap: 12px;
+  font-size: 13px;
+}
+.share-brief {
+  background: var(--hover);
+  padding: 11px 13px;
+  border-radius: 10px;
+}
+.share-reorder,
+.share-brief > div,
+.share-count,
+.share-search,
+.share-items label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.share-brief > div {
+  justify-content: space-between;
+}
+.share-brief p {
+  margin-top: 4px;
+  max-height: 90px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.share-count {
+  flex-wrap: wrap;
+}
+.share-count span,
+.share-items small,
+.share-search svg,
+.share-items svg {
+  color: var(--muted);
+}
+.share-count span,
+.share-items small {
+  font-size: 12px;
+}
+.share-count button {
+  margin-left: auto;
+  color: var(--accent);
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.share-search {
+  position: relative;
+}
+.share-search svg {
+  position: absolute;
+  left: 10px;
+}
+.share-search input[type='text'] {
+  width: 100%;
+  padding-left: 32px;
+}
+.share-items {
+  max-height: clamp(134px, 28dvh, 278px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.share-items label {
+  padding: 9px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.share-items label:hover {
+  background: var(--hover);
+}
+.share-items label:has(:checked) {
+  background: var(--tint);
+}
+.share-items label:has(:disabled) {
+  cursor: default;
+  opacity: 0.58;
+}
+.share-items span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-items input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.project-sharing .actions {
+  flex-wrap: wrap;
+  margin-top: 0;
+}

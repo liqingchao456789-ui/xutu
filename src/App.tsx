@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { observeThreads } from './nativeThreads'
 import { watchCatalog } from './catalog'
+import { selectDesktopCard } from './desktopJump'
 import { CatalogBar, DiscoveryMenuItem } from './CatalogBar'
 import { motion } from './codexMotion'
 import { useConversationMotion } from './useConversationMotion'
@@ -218,7 +219,7 @@ function Explorer() {
   }, [search])
   const pick = (i: number) => {
     const r = results[i]
-    if (r) openChat(r.nodeId, r.messageIds[0])
+    if (r && (r.messageIds.length || !selectDesktopCard(r.nodeId))) openChat(r.nodeId, r.messageIds[0])
   }
   const rows = results.map(({ nodeId, messageIds }, i) => {
     const n = nodes.find((n) => n.id === nodeId)!

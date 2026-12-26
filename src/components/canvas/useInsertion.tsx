@@ -3,8 +3,8 @@ import { type OnNodeDrag, useReactFlow, type Viewport, type XYPosition } from '@
 import { GitCommitHorizontal, Undo2, X } from 'lucide-react'
 import { useFlowStore } from '../../stores/flowStore'
 import { flow, readBoard, size } from '../../project'
-import { names, say, see, show } from '../../view'
-import { isMemory, isRoot } from '../../utils/projectGraph'
+import { dialog, names, say, see, show } from '../../view'
+import { isMemory, isRoot, owner } from '../../utils/projectGraph'
 import { spliceSession } from '../../utils/wiring'
 import { placeVisibleInsertion } from '../../utils/insertLayout'
 import { mapFolds } from '../../folds'
@@ -17,6 +17,7 @@ type Stroke = { edge: TopicEdge; path: Path2D; rect: DOMRect }
 type Gesture = {
   id: string
   position: XYPosition
+  projectPositions?: Map<string, XYPosition>
   edges: TopicEdge[]
   strokes: Stroke[]
   pen: CanvasRenderingContext2D
@@ -130,7 +131,9 @@ export function useInsertion(
   function restore(g: Gesture) {
     flow().setNodes(
       flow().nodes.map((n) =>
-        n.id === g.id ? { ...n, position: g.position, dragging: false } : n,
+        n.id === g.id || g.projectPositions?.has(n.id)
+          ? { ...n, position: g.projectPositions?.get(n.id) ?? g.position, dragging: false }
+          : n,
       ),
     )
   }
@@ -168,8 +171,18 @@ export function useInsertion(
     }
   }, [])
   const start: OnNodeDrag<ChatNode> = (event, node, group) => {
-    if (!box.current || isRoot(node) || isMemory(node) || group.length !== 1 || see().choosing)
-      return
+    if (!box.current || isMemory(node) || group.length !== 1 || see().choosing) return
+    const projects = isRoot(node)
+    const roots = new Set(
+      flow()
+        .nodes.filter(isRoot)
+        .map((n) => n.id),
+    )
+    // Use the original endpoints. A collapsed chat link can look exactly
+    // like a project arrow, but must never grant access to a whole project.
+    const eligible = flow().edges.filter((e) => roots.has(e.target) === projects)
+    const strokes = paths(box.current, node.id, eligible)
+    if (projects && !strokes.length) return
     const pen = document.createElement('canvas').getContext('2d')
     if (!pen) return
     pen.lineCap = 'round'
@@ -177,7 +190,14 @@ export function useInsertion(
     const g: Gesture = {
       id: node.id,
       position: { ...original.position },
-      strokes: paths(box.current, node.id, flow().edges),
+      strokes,
+      projectPositions: projects
+        ? new Map(
+            flow()
+              .nodes.filter((n) => owner(n) === owner(original))
+              .map((n) => [n.id, n.position]),
+          )
+        : undefined,
       edges: flow().edges,
       pen,
       cancelled: false,
@@ -232,6 +252,12 @@ export function useInsertion(
       return
     }
     const { source, target } = result.edge
+    if (g.projectPositions) {
+      // No partial rewire or move before the user confirms the new scope.
+      restore(g)
+      dialog('insert', result.edge.id, node.id)
+      return
+    }
     const current = readBoard()
     const ids = [source, node.id, target]
     try {
@@ -309,10 +335,12 @@ export function useInsertion(
         <>
           <span>{names(target.source)}</span> → <span>{names(preview.id)}</span> →{' '}
           <span>{names(target.target)}</span>
-          <b>松开插入</b>
+          <b>{session.current?.projectPositions ? '松开确认插入项目' : '松开插入'}</b>
         </>
       ) : moveOnly ? (
         '只移动卡片，保留所有连线'
+      ) : session.current?.projectPositions ? (
+        '拖到项目连线上插入 · 按住 Option 或 Alt 只移动'
       ) : (
         '拖到连线上插入 · 按住 Option 或 Alt 只移动'
       )}

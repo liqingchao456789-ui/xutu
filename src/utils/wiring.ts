@@ -1,17 +1,18 @@
 import type { TopicEdge } from '../types/flow';
 import type { WorkspaceData } from '../types/workspace';
 import { canWire, isTransmitting } from './inheritance';
-import { isMemory, isRoot } from './projectGraph';
+import { isMemory, isRoot, projectPair } from './projectGraph';
 
 function requireFull(data: WorkspaceData, edge: TopicEdge) {
   const target = data.nodes.find(n => n.id === edge.target);
-  if (!target || !data.nodes.some(n => n.id === edge.source)) {
+  const source = data.nodes.find(n => n.id === edge.source);
+  if (!target || !source) {
     throw new Error('连线对应的会话已不存在。');
   }
-  if (isRoot(target)) throw new Error('项目起点不能接收连线。');
+  if (isRoot(target) && !projectPair(source, target)) throw new Error('项目起点只能连接其他项目起点。');
   if (isMemory(target)) throw new Error('记忆块不能接收连线。');
   if (target.data.localOnly) throw new Error('目标会话已暂停接收上下文，请先恢复接收。');
-  if (!isTransmitting(edge, target) || (edge.data?.mode ?? 'full') !== 'full') {
+  if (!isTransmitting(edge, target, source) || (edge.data?.mode ?? 'full') !== 'full') {
     throw new Error('只能使用已启用的「动态全文」连线，原有的继承设置已保留。');
   }
 }
@@ -33,7 +34,9 @@ function editable(data: WorkspaceData, edgeId: string) {
 export function spliceSession(data: WorkspaceData, edgeId: string, middleId: string): WorkspaceData {
   const old = editable(data, edgeId);
   const middle = data.nodes.find(n => n.id === middleId);
-  if (isRoot(middle)) throw new Error('项目起点不能插入会话之间。');
+  const projects = isRoot(data.nodes.find(n => n.id === old.target));
+  if (middle && projects && !isRoot(middle)) throw new Error('两个项目之间只能插入项目。');
+  if (!projects && isRoot(middle)) throw new Error('项目起点不能插入会话之间。');
   if (isMemory(middle)) throw new Error('记忆块不能插入会话之间。');
   if (middleId === old.source || middleId === old.target) throw new Error('请选择连线两端以外的会话。');
   if (!middle) throw new Error('要插入的会话已不存在。');
@@ -49,7 +52,7 @@ export function spliceSession(data: WorkspaceData, edgeId: string, middleId: str
       requireFull(data, existing[0]);
       continue;
     }
-    if (!canWire(next, source, target)) throw new Error('插入后会形成循环引用，请选择其他会话。');
+    if (!canWire(next, source, target)) throw new Error('插入后会形成循环引用，请选择其他' + (projects ? '项目。' : '会话。'));
     while (ids.has('wire-' + serial)) serial++;
     const edge: TopicEdge = {
       id: 'wire-' + serial++, source, target, type: 'topic',
@@ -65,9 +68,12 @@ export function spliceSession(data: WorkspaceData, edgeId: string, middleId: str
 export function reverseWire(data: WorkspaceData, edgeId: string): WorkspaceData {
   const old = editable(data, edgeId);
   const source = data.nodes.find(n => n.id === old.source);
-  if (isRoot(source)) throw new Error('项目起点发出的连线不能反向。');
+  const projects = projectPair(source, data.nodes.find(n => n.id === old.target));
+  if (isRoot(source) && !projects) throw new Error('项目起点发出的连线不能反向。');
   if (isMemory(source)) throw new Error('记忆块发出的连线不能反向。');
   const reversed = { ...old, source: old.target, target: old.source, sourceHandle: 'right', targetHandle: 'left' };
+  // Consent belongs to one direction and one pair of projects.
+  if (projects) reversed.data = { label: '', mode: 'full' };
   requireFull(data, reversed);
   const edges = data.edges.filter(e => e !== old);
   if (!canWire({ ...data, edges }, reversed.source, reversed.target)) {

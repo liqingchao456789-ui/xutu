@@ -2,6 +2,8 @@ import { skin } from '../../layout'
 import { appearance, activeTheme } from '../../appearance/store'
 import { Backdrop } from '../../appearance/Backdrop'
 import { codexView } from '../../host'
+import { jumpToCodex } from '../../desktopJump'
+import { overlay } from '../../catalog'
 import { CodexViews } from '../../CodexViews'
 import { duration as motionTime, pulseCard } from '../../codexMotion'
 import { useCanvasEffects } from './useCanvasEffects'
@@ -12,7 +14,14 @@ import { setTreeFolds } from '../../projectTree'
 import { useInsertion } from './useInsertion'
 import './connections.css'
 import { dbState, activeRoot } from '../../storage'
-import { isMemory, isRoot, owner, visibleGraph, focusedGraph } from '../../utils/projectGraph'
+import {
+  isMemory,
+  isRoot,
+  owner,
+  projectPair,
+  visibleGraph,
+  focusedGraph,
+} from '../../utils/projectGraph'
 import './shared.css'
 import { Inspect } from '../../Inspect'
 import { number } from '../../Navigator'
@@ -54,6 +63,7 @@ import {
   Minus,
   MessageSquareText,
   Layers2,
+  ArrowRightLeft,
   Ellipsis,
   Combine,
   Focus,
@@ -130,6 +140,7 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
           isTransmitting(
             e,
             s.nodes.find((n) => n.id === id),
+            s.nodes.find((n) => n.id === e.source),
           ),
       ).length,
   )
@@ -193,6 +204,19 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
             className="proxy-port"
             isConnectable={false}
           />
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="left"
+            title="从这里拖到上游项目，或点击选择项目"
+            aria-label="接入上游项目"
+            onClick={(e) => {
+              e.stopPropagation()
+              dialog('sources', id)
+            }}
+          >
+            <ChevronRight size={11} />
+          </Handle>
           <h2 title={data.topic}>
             {inFocus ? (
               data.topic
@@ -207,6 +231,20 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
             )}
           </h2>
           <p>{data.brief || (inFocus ? '右键编辑项目说明' : '点击' + foldHint)}</p>
+          {many && !inFocus && (
+            <button
+              type="button"
+              className="project-links nodrag nopan"
+              title="连接项目 · 选择前后顺序和共享内容"
+              aria-label="连接项目"
+              onClick={(event) => {
+                event.stopPropagation()
+                dialog('sources', id)
+              }}
+            >
+              <ArrowRightLeft size={15} />
+            </button>
+          )}
         </>
       ) : memory ? (
         <>
@@ -285,7 +323,9 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
               (data.catalog?.missing
                 ? '未在当前 Codex 列表中找到'
                 : data.catalog?.pending
-                  ? '双击查看 Codex 原会话'
+                  ? overlay
+                    ? '双击在 Codex 打开'
+                    : '双击查看 Codex 原会话'
                   : data.external?.provider === 'chatgpt' && data.external.conversationId
                     ? 'ChatGPT 会话链接 · 未载入原文'
                     : '双击进入对话，或先查看继承的内容。')}
@@ -337,7 +377,7 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
         type="source"
         position={Position.Right}
         id="right"
-        title="点按创建分支，拖动连接会话"
+        title={root ? '点按创建会话，拖动连接项目或会话' : '点按创建分支，拖动连接会话'}
         onClick={(e) => {
           e.stopPropagation()
           branch([id])
@@ -375,6 +415,7 @@ function Wire(props: EdgeProps<TopicEdge>) {
   const muted = !!props.data?.muted
   const active = !!props.data?.lit
   const cross = !!props.data?.cross
+  const projects = !!props.data?.projectLink
   const mark = active ? 'hot' : muted ? 'quiet' : cross ? 'cross' : 'regular'
   return (
     <>
@@ -406,12 +447,28 @@ function Wire(props: EdgeProps<TopicEdge>) {
           <button
             className={'edge-caption nodrag nopan' + (cross ? ' shared-wire' : '')}
             data-edge-key={codexView ? props.id : undefined}
-            title={cross ? '跨项目继承设置' : '上下文继承'}
+            title={
+              bundled > 1
+                ? '查看跨项目连线'
+                : projects
+                  ? '项目共享设置'
+                  : cross
+                    ? '跨项目继承设置'
+                    : '上下文继承'
+            }
             style={{ transform: `translate(-50%,-50%) translate(${x}px,${y}px)` }}
             onClick={() => (bundled > 1 ? dialog('bridges') : dialog('edge', props.id))}
           >
             {bundled > 1 ? (
               '跨项目 × ' + bundled
+            ) : projects ? (
+              muted ? (
+                '项目共享 · 已暂停'
+              ) : props.data?.projectItems?.length ? (
+                '项目共享 · ' + props.data.projectItems.length
+              ) : (
+                '项目说明'
+              )
             ) : (
               <>
                 {cross && '跨项目'}
@@ -446,17 +503,18 @@ function pointOf(event: MouseEvent | TouchEvent) {
 function destination(start: string, backward: boolean, over: string) {
   const source = backward ? over : start
   const target = backward ? start : over
+  const projects = projectPair(nodeById(source), nodeById(target))
   const { nodes, edges } = flow()
   let issue = ''
   if (source === target) issue = '不能连接到自身'
-  else if (isRoot(nodeById(target))) issue = '项目起点不能接收连线'
+  else if (isRoot(nodeById(target)) && !projects) issue = '项目起点只能接收其他项目的连线'
   else if (isMemory(nodeById(target))) issue = '记忆块只能作为来源，请从右侧 ＋ 拖向会话'
   else if (edges.some((e) => e.source === source && e.target === target))
     issue = '已有相同方向的连线'
   else if (!canWire({ nodes, edges, conversations: {} }, source, target))
     issue = '连接后会形成循环引用'
   const paused = nodes.find((n) => n.id === target)?.data.localOnly
-  return { source, target, issue, paused, cross: home(source) !== home(target) }
+  return { source, target, issue, paused, projects, cross: home(source) !== home(target) }
 }
 
 type StoredCamera = Viewport & { width?: number; height?: number }
@@ -659,7 +717,15 @@ function MapSurface() {
             (byId.get(e.target)!.position.x - byId.get(e.source)!.position.x) % colStep === 0,
           lit:
             illum.has(e.id) || (highlighting && splitIds.has(e.source) && splitIds.has(e.target)),
-          muted: !isTransmitting(originals.get(e.id)!, byId.get(originals.get(e.id)!.target)),
+          projectLink: projectPair(
+            byId.get(originals.get(e.id)!.source),
+            byId.get(originals.get(e.id)!.target),
+          ),
+          muted: !isTransmitting(
+            originals.get(e.id)!,
+            byId.get(originals.get(e.id)!.target),
+            byId.get(originals.get(e.id)!.source),
+          ),
         },
         className:
           (e.data?.proxy ? 'proxy-wire ' : '') +
@@ -911,8 +977,13 @@ function MapSurface() {
     const backward = s.fromHandle.type === 'target'
     if (to) {
       if (s.fromNode.id === to) return
-      const { source, target, issue, paused, cross } = destination(s.fromNode.id, backward, to)
+      const { source, target, issue, paused, cross, projects } = destination(
+        s.fromNode.id,
+        backward,
+        to,
+      )
       if (issue) say(issue)
+      else if (projects) dialog('projectLink', source, target)
       else if (connect(source, target))
         say(
           paused
@@ -1031,7 +1102,7 @@ function MapSurface() {
             (ev.target as Element).closest('button,.react-flow__handle')
           )
             return
-          openChat(n.id)
+          if (!jumpToCodex(n.id)) openChat(n.id)
         }}
         onPaneContextMenu={(ev) => {
           ev.preventDefault()
@@ -1123,12 +1194,14 @@ function MapSurface() {
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
       >
-        {!theme && <Background
-          variant={BackgroundVariant.Dots}
-          color={style === 'graph' ? '#393b41' : '#cdd0d4'}
-          gap={20}
-          size={1.05}
-        />}
+        {!theme && (
+          <Background
+            variant={BackgroundVariant.Dots}
+            color={style === 'graph' ? '#393b41' : '#cdd0d4'}
+            gap={20}
+            size={1.05}
+          />
+        )}
         {mini && (
           <MiniMap<ChatNode>
             nodeColor={(n) => (isRoot(n) ? '#74767c' : n.id === active ? '#4374ec' : '#b1b4b8')}
@@ -1283,13 +1356,21 @@ function MapSurface() {
               <span>{names(drop.source)}</span> → <span>{names(drop.target)}</span>
               <b>
                 {drop.issue ||
-                  (drop.paused
-                    ? '松开连接，暂不继承'
-                    : drop.cross
-                      ? '松开连接 · 跨项目继承'
-                      : '松开连接')}
+                  (drop.projects
+                    ? '松开选择共享内容'
+                    : drop.paused
+                      ? '松开连接，暂不继承'
+                      : drop.cross
+                        ? '松开连接 · 跨项目继承'
+                        : '松开连接')}
               </b>
             </>
+          ) : isRoot(nodeById(drag.from)) ? (
+            drag.backward ? (
+              '拖到前一个项目，选择要继承的内容'
+            ) : (
+              '拖到下一个项目设置共享，或拖到会话传递项目说明'
+            )
           ) : drag.backward ? (
             '拖到来源卡片，将它接到当前会话前面'
           ) : (
@@ -1305,7 +1386,9 @@ function MapSurface() {
             ? '聚焦只改变显示范围 · Esc 退出'
             : folded
               ? '点击项目展开会话'
-              : '双击对话 · 拖动两端连线 · 拖块到线上插入 · 右键新建'}
+              : overlay
+                ? '单击看来源 · 双击打开原会话 · 拖动两端连线 · 右键新建'
+                : '双击对话 · 拖动两端连线 · 拖块到线上插入 · 右键新建'}
         </div>
       )}
       {active && (

@@ -26,6 +26,26 @@
 .card.project .project-toggle:focus-visible {
   outline-offset: -2px;
 }
+.mapBox .card.project:has(.project-links) p {
+  padding-right: 26px;
+}
+.mapBox .card.project .project-links {
+  position: absolute;
+  right: 12px;
+  bottom: 11px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.mapBox .card.project .project-links:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--tint);
+}
+.mapBox.overview .card.project .project-links {
+  display: none;
+}
 .mapBox .card.project[data-project-collapsed='true'] .project-top {
   color: var(--muted);
 }

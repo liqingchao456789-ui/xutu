@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { exerciseViews } from './codexViews.mjs'
+import { exerciseProjectLinks } from './projectLinks.mjs'
 
 const dist = process.env.XUTU_DIST || fileURLToPath(new URL('../../dist/', import.meta.url))
 const out = process.env.XUTU_BIG_OUT || (await mkdtemp(join(tmpdir(), 'xutu-desktop-')))
@@ -87,6 +88,11 @@ for (const [p, [name, count, titles]] of groups.entries()) {
 }
 assert.equal(threads.length, 267)
 const extra = thread(0, projects[3], '冬夜朗读计划')
+const projectLinks = process.argv.includes('--project-links')
+if (projectLinks) {
+  projects.splice(3)
+  threads.splice(13)
+}
 const issues = []
 const bodies = []
 let catalogGate
@@ -139,7 +145,7 @@ await context.route('**/*', async (route) => {
           thread: {
             ...threads.find((t) => t.id === id),
             busy: false,
-            messages: [{ role: 'user', content: '只读取这一段' }],
+            messages: [{ role: 'user', content: projectLinks ? '录音时间为早上七点。' : '只读取这一段' }],
           },
         },
       })
@@ -287,8 +293,7 @@ function noOverlap(nodes) {
       )
     }
 }
-try {
-  await Promise.all([response(), page.goto(origin + '/?codex=1&overlay=1')])
+async function exerciseLibrary() {
   await banner.getByText(/18 个项目.*267 段会话/).waitFor()
   await button('整理画布').waitFor()
   await page.waitForTimeout(450)
@@ -504,7 +509,17 @@ try {
     })
     probe.observe(document.querySelector('main'), { childList: true })
   })
+  const beforeJump = await page.evaluate(() => window.hostCalls.length)
+  const directVisit = await back.getAttribute('data-visit')
+  await card(neighbor.title).click()
+  await page.locator('.inherit-panel').waitFor()
+  assert.equal(await page.evaluate(() => window.hostCalls.length), beforeJump)
   await card(neighbor.title).dblclick()
+  assert.deepEqual(await page.evaluate((n) => window.hostCalls.slice(n), beforeJump), [
+    'open:' + directVisit + ':' + neighbor.id,
+  ])
+  assert.equal(await page.locator('.drawer').count(), 0)
+  await button('画布内聊').click()
   await page.locator('.drawer').getByText('只读取这一段', { exact: true }).waitFor()
   assert(await page.evaluate(() => window.chatReveal))
   assert.equal(await back.getAttribute('data-thread'), neighbor.id)
@@ -524,7 +539,8 @@ try {
   assert.equal(await back.getAttribute('data-thread'), '')
   await enter(neighbor.id)
   const previousCamera = await viewport()
-  await card(neighbor.title).dblclick()
+  await card(neighbor.title).click()
+  await button('画布内聊').click()
   await page.locator('.drawer textarea').waitFor()
   assert.equal(await page.locator('.drawer textarea').inputValue(), '还没写完的草稿')
   await button('返回画布').click()
@@ -565,6 +581,13 @@ try {
   console.log(
     'PASS desktop matching, distinct selection, no refocus on polling, late entry, both arrangements and undo',
   )
+}
+try {
+  await Promise.all([response(), page.goto(origin + '/?codex=1&overlay=1')])
+  if (projectLinks) {
+    await exerciseProjectLinks({ page, card, projectRoot, button, enter, shot, graph, threads, bodies, response })
+    assert.deepEqual(issues, [])
+  } else await exerciseLibrary()
 } catch (e) {
   console.error('issues', issues)
   await shot('failure', 90).catch(() => {})

@@ -19,7 +19,7 @@ interface FlowState {
   removeNode: (id: string) => void;
   updateNodeData: (id: string, data: Partial<ChatNodeData>) => void;
   updateNodeStyle: (id: string, style: React.CSSProperties) => void;
-  addEdge: (source: string, target: string, label: string) => void;
+  addEdge: (source: string, target: string, label: string, projectItems?: string[]) => void;
   setNodes: (nodes: ChatNode[]) => void;
   setEdges: (edges: TopicEdge[]) => void;
   getChildCount: (parentId: string) => number;
@@ -56,7 +56,11 @@ export const useFlowStore = create<FlowState>((set, get) => ({
       nodes: get().nodes.filter((n) => n.id !== id).map(n =>
         n.data.memory?.sourceId === id ? detachSource(n) : n
       ),
-      edges: get().edges.filter((e) => e.source !== id && e.target !== id),
+      edges: get().edges.filter((e) => e.source !== id && e.target !== id).map(e =>
+        e.data?.projectItems?.includes(id)
+          ? { ...e, data: { ...e.data, projectItems: e.data.projectItems.filter(key => key !== id) } }
+          : e
+      ),
     });
   },
 
@@ -76,7 +80,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
     });
   },
 
-  addEdge: (source, target, label) => {
+  addEdge: (source, target, label, projectItems) => {
     const edge: TopicEdge = {
       id: nanoid(),
       source,
@@ -84,7 +88,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
       sourceHandle: 'right',
       targetHandle: 'left',
       type: 'topic',
-      data: { label },
+      data: projectItems ? { label, projectItems, mode: 'full' } : { label },
     };
     set({ edges: [...get().edges, edge] });
   },

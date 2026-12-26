@@ -209,6 +209,8 @@ namespace Xutu
                 string text;
                 try {text=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
                 if(text=="close"&&Visible&&!smoke)await Return();
+                string thread=Host.DirectThread(text,visit);
+                if(thread!=""&&Visible&&ready&&!entering&&!smoke)await Return(thread);
                 if(text!="ready")return;
                 ready=true;starting=false;
                 status.Hide();
@@ -262,10 +264,10 @@ namespace Xutu
                 if(exiting||!Visible||expected!=visit)return;
                 var target=host;
                 if(!Host.Fits(target,out _))target=Host.Windows().FirstOrDefault();
-                if(id!="" && (id!=current||target==IntPtr.Zero)){
+                if(id!="" && (explicitId!=null||id!=current||target==IntPtr.Zero)){
                     if(!Host.Open(id)) {
                         MessageBox.Show(this,"Windows 没有可用的 Codex 会话链接。请在 Codex 中打开这段对话。",Text);
-                        if(target==IntPtr.Zero)return;
+                        if(target==IntPtr.Zero || explicitId!=null)return;
                     } else {Hide();host=IntPtr.Zero;return;}
                 }
                 if(target!=IntPtr.Zero){

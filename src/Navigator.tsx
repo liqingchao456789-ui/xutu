@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
 import { codexView, isWindows, widget } from './host'
+import { selectDesktopCard } from './desktopJump'
 import { duration, motion, play, setReduceMotion } from './codexMotion'
 import './projectTree.css'
 import { RelationButtons, SourceList } from './Inspect'
@@ -192,7 +193,7 @@ function ProjectTree() {
                 onClick={(event) => {
                   if (!active && (choosing || event.shiftKey)) toggle(n.id)
                   else if (memory && active) openChat(n.id)
-                  else if (visitProject(id)) openChat(n.id)
+                  else if (visitProject(id) && !selectDesktopCard(n.id)) openChat(n.id)
                 }}
               >
                 {memory ? (

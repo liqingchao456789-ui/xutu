@@ -67,6 +67,63 @@ function groupLayout(root: ChatNode, nodes: ChatNode[], edges: TopicEdge[]): Gro
   return { root, points, width, height: bottom }
 }
 
+// Project arrows run down the canvas. Keep the session chains within each
+// project horizontal and pack unrelated components independently as before.
+function projectStacks(groups: Group[], links: TopicEdge[]) {
+  if (!links.length) return groups
+  const byRoot = new Map(groups.map((g) => [g.root.id, g]))
+  const neighbors = new Map(groups.map((g) => [g, new Set<Group>()]))
+  const next = new Map(groups.map((g) => [g, new Set<Group>()]))
+  const incoming = new Map(groups.map((g) => [g, 0]))
+  for (const link of links) {
+    const a = byRoot.get(link.source),
+      b = byRoot.get(link.target)
+    if (!a || !b || next.get(a)!.has(b)) continue
+    neighbors.get(a)!.add(b)
+    neighbors.get(b)!.add(a)
+    next.get(a)!.add(b)
+    incoming.set(b, incoming.get(b)! + 1)
+  }
+  const seen = new Set<Group>()
+  const stacks: Group[] = []
+  for (const first of groups) {
+    if (seen.has(first)) continue
+    const component = new Set([first])
+    for (const g of component) {
+      seen.add(g)
+      for (const adjacent of neighbors.get(g)!) component.add(adjacent)
+    }
+    if (component.size === 1) {
+      stacks.push(first)
+      continue
+    }
+    let row = [...component].filter((g) => !incoming.get(g))
+    const stack: Group = { root: first.root, points: new Map(), width: 0, height: 0 }
+    let count = 0
+    while (row.length) {
+      const below: Group[] = []
+      const top = count ? stack.height + gapY : 0
+      let x = 0
+      for (const g of row) {
+        count++
+        for (const [id, p] of g.points) stack.points.set(id, { x: x + p.x, y: top + p.y })
+        stack.height = Math.max(stack.height, top + g.height)
+        stack.width = Math.max(stack.width, x + g.width)
+        x += g.width + gapX
+        for (const child of next.get(g)!) {
+          const pending = incoming.get(child)! - 1
+          incoming.set(child, pending)
+          if (!pending) below.push(child)
+        }
+      }
+      row = below
+    }
+    if (count === component.size) stacks.push(stack)
+    else stacks.push(...component)
+  }
+  return stacks
+}
+
 // Pack the biggest groups first into rows with a width close to a desktop
 // aspect ratio. Reserve hidden cards too, so expansion cannot cause collisions.
 function pack(groups: Group[]) {
@@ -139,16 +196,32 @@ export function planArrangement(
     }
     members.get(id)!.push(n)
   }
+  const links: TopicEdge[] = []
+  const joined = new Set<string>()
   for (const e of edges) {
     const a = byId.get(e.source),
       b = byId.get(e.target)
     if (a && b && owner(a) === owner(b)) wires.get(owner(a))?.push(e)
+    else if (isRoot(a) && isRoot(b)) {
+      links.push(e)
+      joined.add(e.source)
+      joined.add(e.target)
+    }
   }
-  const groups: Group[] = []
+  const layouts: Group[] = []
   for (const [id, rows] of members) {
     const root = rows.find(isRoot)
-    if (root) groups.push(groupLayout(root, rows, wires.get(id)!))
+    if (!root) continue
+    const g = groupLayout(root, rows, wires.get(id)!)
+    // An independent memory would normally share the first column.
+    // Leave that lane clear for the arrows between project cards.
+    if (joined.has(root.id) && [...g.points].some(([key, p]) => key !== root.id && p.x < w)) {
+      for (const [key, point] of g.points) if (key !== root.id) point.x += colStep
+      g.width += colStep
+    }
+    layouts.push(g)
   }
+  const groups = only === undefined ? projectStacks(layouts, links) : layouts
   const origins = pack(groups)
   const changes: PositionChanges = new Map()
   for (const g of groups) {

@@ -15,6 +15,12 @@ enum Policy {
         return URL(string: "codex://threads/" + id.lowercased())
     }
 
+    static func directThread(_ message: String, visit: String) -> URL? {
+        guard !visit.isEmpty, message.utf8.count == 78,
+              message.hasPrefix("open:" + visit + ":"), threadURL(visit) != nil else { return nil }
+        return threadURL(String(message.suffix(36)))
+    }
+
     // No arguments, percent escapes, extra path components or general URL dispatch.
     static func isThread(_ url: URL?) -> Bool {
         guard let value = url?.absoluteString else { return false }

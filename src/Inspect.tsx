@@ -22,6 +22,7 @@ import { spliceSession, reverseWire } from './utils/wiring'
 import {
   dialog,
   closePanel,
+  nodeById,
   view,
   modes,
   names,
@@ -34,15 +35,19 @@ import {
 import { readBoard, connect, flow } from './project'
 import type { ChatNode, TopicEdge } from './types/flow'
 import './scope.css'
+import { jumpToCodex, useDesktopJump } from './desktopJump'
+import { organize } from './Arrange'
 
 function sourceOnly(node: ChatNode | undefined) {
   return isRoot(node) || isMemory(node)
 }
 
 function edgeStatus(edge: TopicEdge, receiver: ChatNode | undefined) {
-  return !isTransmitting(edge, receiver) && edge.data?.mode !== 'reference'
+  return !isTransmitting(edge, receiver, nodeById(edge.source)) && edge.data?.mode !== 'reference'
     ? '已暂停'
-    : modes[edge.data?.mode ?? 'full']
+    : isRoot(receiver)
+      ? '共享设置'
+      : modes[edge.data?.mode ?? 'full']
 }
 
 function useScope(nodes: ChatNode[], id: string) {
@@ -155,7 +160,9 @@ export function SourceList({ id }: { id: string }) {
   const inactiveDirect = new Set(
     edges.filter((e) => e.target === id && !participating.has(e.id)).map((e) => e.source),
   )
-  const live = sources.filter((s) => s.content.trim())
+  const waiting = sources.filter(
+    (s) => s.mode === 'full' && scope.byId.get(s.id)?.data.catalog?.pending,
+  ).length
   const inbound = edges.filter((e) => e.target === id)
   const direct = new Map(inbound.filter((e) => isTransmitting(e, n)).map((e) => [e.source, e]))
   const off = inbound.filter((e) => !isTransmitting(e, n))
@@ -167,8 +174,12 @@ export function SourceList({ id }: { id: string }) {
         <p className="smallnote">只使用本段历史。恢复后沿用原来的连线和选择。</p>
       ) : (
         <div className="summaryline">
-          <span>本次继承 · {live.length} 个来源</span>
-          <span>{live.reduce((a, s) => a + s.content.length, 0).toLocaleString()} 字符</span>
+          <span>画布提问 · {sources.length} 个来源</span>
+          <span>
+            {waiting
+              ? waiting + ' 个待载入'
+              : sources.reduce((a, s) => a + s.content.length, 0).toLocaleString() + ' 字符'}
+          </span>
         </div>
       )}
       {!paused && !sources.length && (
@@ -177,6 +188,7 @@ export function SourceList({ id }: { id: string }) {
       <div className="sources-list">
         {sources.map((s) => {
           const edge = direct.get(s.id)
+          const pending = scope.byId.get(s.id)?.data.catalog?.pending && s.mode === 'full'
           const info =
             isRoot(scope.byId.get(s.id)) && s.mode === 'full'
               ? '项目说明'
@@ -188,7 +200,11 @@ export function SourceList({ id }: { id: string }) {
                   <ChevronRight size={14} />
                   {scope.heading(s.id)}
                 </summary>
-                <pre>{s.content || '该来源暂时没有可传递的内容。'}</pre>
+                <pre>
+                  {pending
+                    ? '预览或在画布提问时载入这段会话。'
+                    : s.content || '该来源暂时没有可传递的内容。'}
+                </pre>
                 {isMemory(scope.byId.get(s.id)) && (
                   <button className="memory-open" onClick={() => openChat(s.id)}>
                     <Pencil size={12} />
@@ -209,14 +225,33 @@ export function SourceList({ id }: { id: string }) {
                     {viaOther.has(s.id) ? modes[edge.data?.mode ?? 'full'] : info}
                     <ChevronRight size={12} />
                   </button>
+                ) : s.projectLink ? (
+                  <button title="更改项目共享内容" onClick={() => dialog('edge', s.projectLink)}>
+                    项目共享 ·{' '}
+                    {isRoot(scope.byId.get(s.id))
+                      ? '说明'
+                      : isMemory(scope.byId.get(s.id))
+                        ? '记忆'
+                        : '会话'}
+                    <ChevronRight size={12} />
+                  </button>
                 ) : (
                   <span>间接 · {info}</span>
                 )}
                 <span>
-                  {s.content.length ? s.content.length.toLocaleString() + ' 字符' : '未发送'}
+                  {pending
+                    ? '待载入'
+                    : s.content.length
+                      ? s.content.length.toLocaleString() + ' 字符'
+                      : '未发送'}
                 </span>
               </div>
-              {viaOther.has(s.id) && edge && (
+              {s.projectLink && edge && (
+                <button className="memory-open" onClick={() => dialog('edge', s.projectLink)}>
+                  也通过项目共享全文 <ChevronRight size={12} />
+                </button>
+              )}
+              {viaOther.has(s.id) && edge && !s.projectLink && (
                 <p className="path-note">也有间接连线。合并后按{info}读取。</p>
               )}
               {viaOther.has(s.id) && inactiveDirect.has(s.id) && (
@@ -302,6 +337,7 @@ function MemoryDetails({ node }: { node: ChatNode }) {
 
 export function Inspect({ id }: { id: string }) {
   const side = view((s) => s.side)
+  const jump = useDesktopJump(id)
   const focused = view((s) => s.focusId === id)
   const current = useFlowStore((s) => s.nodes.find((n) => n.id === id))
   if (!current) return null
@@ -338,7 +374,7 @@ export function Inspect({ id }: { id: string }) {
           </>
         )}
       </div>
-      <div className="inspect-actions">
+      <div className={jump ? 'inspect-actions direct-actions' : 'inspect-actions'}>
         {memory ? (
           <>
             {memory.sourceId && (
@@ -354,14 +390,32 @@ export function Inspect({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <button onClick={() => dialog('preview', id)}>
+            <button
+              aria-label="预览"
+              title="预览将从画布发送的上下文"
+              onClick={() => dialog('preview', id)}
+            >
               <FileSearch size={15} />
-              预览
+              {!jump && '预览'}
             </button>
-            <button className="primary" onClick={() => openChat(id)}>
-              进入对话
-              <ArrowRight size={14} />
+            <button
+              className={jump ? '' : 'primary'}
+              onClick={() => openChat(id)}
+              title={jump ? '带着继承的上下文提问，或切分对话' : undefined}
+            >
+              {jump ? '画布内聊' : '进入对话'}
+              {!jump && <ArrowRight size={14} />}
             </button>
+            {jump && (
+              <button
+                className="primary"
+                title="双击卡片也能打开原会话，不会发送消息"
+                onClick={() => jumpToCodex(id)}
+              >
+                在 Codex 打开
+                <ArrowUpRight size={14} />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -374,7 +428,8 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
   const [notice, setNotice] = useState('')
   const scope = useScope(nodes, id)
   const selected = scope.byId.get(id)
-  const after = requested || sourceOnly(selected)
+  const projects = isRoot(selected)
+  const after = requested || isMemory(selected)
   const candidates = useMemo(() => {
     if (!selected) return []
     // Check every candidate in one traversal, including paused links.
@@ -385,14 +440,14 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
     for (const e of edges) {
       const [from, to] = after ? [e.target, e.source] : [e.source, e.target]
       if (to === id) direct.set(from, e)
-      if (from === id && !sourceOnly(scope.byId.get(e.source))) opposite.set(to, e)
+      if (from === id && (projects || !sourceOnly(scope.byId.get(e.source)))) opposite.set(to, e)
       if (!next.has(from)) next.set(from, [])
       next.get(from)!.push(to)
     }
     const blocked = new Set([id])
     for (const key of blocked) for (const other of next.get(key) ?? []) blocked.add(other)
     return nodes
-      .filter((n) => n.id !== id && (!after || !sourceOnly(n)))
+      .filter((n) => n.id !== id && (projects ? isRoot(n) : !after || !sourceOnly(n)))
       .map((n) => {
         const [source, target] = after ? [id, n.id] : [n.id, id]
         const e = direct.get(n.id)
@@ -418,7 +473,7 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
           Number(b.allowed) - Number(a.allowed) ||
           Number(scope.external(a.n.id)) - Number(scope.external(b.n.id)),
       )
-  }, [after, edges, id, nodes, scope, selected])
+  }, [after, edges, id, nodes, scope, selected, projects])
   if (!selected) return null
   const terms = q.toLowerCase().trim().split(/\s+/)
   const rows = candidates.filter(({ searchable }) =>
@@ -428,7 +483,7 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
     <div className="stack">
       <div className="modes">
         <button
-          disabled={sourceOnly(selected)}
+          disabled={isMemory(selected)}
           className={!after ? 'on' : ''}
           onClick={() => dialog('sources', id)}
         >
@@ -440,27 +495,44 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
       </div>
       <div className="pairing">
         <b title={after ? scope.label(id, scope.multiple) : undefined}>
-          {after ? names(id) : '选中的来源'}
+          {after
+            ? projects
+              ? scope.project(id)
+              : names(id)
+            : projects
+              ? '所选项目'
+              : '选中的来源'}
         </b>
         <ArrowRight size={16} />
         <b title={!after ? scope.label(id, scope.multiple) : undefined}>
-          {after ? '选中的会话' : names(id)}
+          {after
+            ? projects
+              ? '所选项目'
+              : '选中的会话'
+            : projects
+              ? scope.project(id)
+              : names(id)}
         </b>
       </div>
       <div className="muted">
-        {isMemory(selected)
-          ? '所选会话下次提问时会读取记忆的标题和正文，不会带入原会话。'
-          : after
-            ? '所选会话下次提问时读取当前会话和它的上游。'
-            : '下次提问时读取所选会话和它的上游。选择记忆只会传递记忆的标题和正文。'}
-        {scope.multiple
-          ? '跨项目连接也默认继承动态全文，可点已连会话更改。'
-          : '默认动态全文，保留已有消息和其他连接。'}
+        {projects
+          ? '箭头指向接收方。选择项目后可勾选要共享的会话和记忆，默认只共享项目说明。'
+          : isMemory(selected)
+            ? '所选会话下次提问时会读取记忆的标题和正文，不会带入原会话。'
+            : after
+              ? '所选会话下次提问时读取当前会话和它的上游。'
+              : '下次提问时读取所选会话和它的上游。选择记忆只会传递记忆的标题和正文。'}
+        {!projects &&
+          (scope.multiple
+            ? '跨项目连接也默认继承动态全文，可点已连会话更改。'
+            : '默认动态全文，保留已有消息和其他连接。')}
       </div>
       <input
         type="text"
-        aria-label="搜索项目或会话"
-        placeholder={after ? '搜索项目名或会话名…' : '搜索项目、会话或记忆…'}
+        aria-label={projects ? '搜索项目' : '搜索项目或会话'}
+        placeholder={
+          projects ? '搜索项目名…' : after ? '搜索项目名或会话名…' : '搜索项目、会话或记忆…'
+        }
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -472,6 +544,7 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
             onClick={() => {
               if (e) dialog('edge', e.id)
               else if (reverse) dialog('reverse', reverse.id)
+              else if (projects) dialog('projectLink', source, target)
               else if (connect(source, target)) {
                 setNotice(
                   scope.label(source) +
@@ -489,14 +562,28 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
             ) : (
               <Plus size={15} />
             )}
-            {scope.heading(n.id)}
+            {projects ? (
+              <b title={scope.project(n.id)}>{scope.project(n.id)}</b>
+            ) : (
+              scope.heading(n.id)
+            )}
             <span>
               {e ? edgeStatus(e, receiver) : reverse ? '调转方向' : allowed ? '连接' : '会形成循环'}
             </span>
             {e && <ChevronRight size={14} />}
           </button>
         ))}
-        {!rows.length && <p className="muted">{after ? '未找到可用会话。' : '未找到可用来源。'}</p>}
+        {!rows.length && (
+          <p className="muted">
+            {projects
+              ? scope.multiple
+                ? '没有匹配的项目。'
+                : '新建第二个项目后就可以连接。'
+              : after
+                ? '未找到可用会话。'
+                : '未找到可用来源。'}
+          </p>
+        )}
       </div>
       {notice && (
         <p role="status" className="muted scope-notice">
@@ -504,7 +591,7 @@ export function WirePicker({ id, after: requested }: { id: string; after: boolea
         </p>
       )}
       <div className="actions">
-        {!after && <button onClick={() => dialog('preview', id)}>预览上下文</button>}
+        {!after && !projects && <button onClick={() => dialog('preview', id)}>预览上下文</button>}
         <button className="primary" onClick={() => dialog('')}>
           完成
         </button>
@@ -516,12 +603,17 @@ export function Rewire({ id, reverse }: { id: string; reverse: boolean }) {
   const { edges, nodes } = useFlowStore()
   const edge = edges.find((e) => e.id === id)
   const scope = useScope(nodes, edge?.target ?? '')
-  const [middle, select] = useState('')
+  const initial = view((s) => s.linkTarget)
+  const [middle, select] = useState(initial)
+  const [arrange, setArrange] = useState(!!initial)
+  const canArrange = view((s) => !s.active && !s.list && !s.focusId && !s.choosing)
   if (!edge) return null
+  const projects = isRoot(scope.byId.get(edge.target))
   const candidates = nodes.filter(
-    (n) => !sourceOnly(n) && n.id !== edge.source && n.id !== edge.target,
+    (n) => (projects ? isRoot(n) : !sourceOnly(n)) && n.id !== edge.source && n.id !== edge.target,
   )
-  const qualified = (key: string) => scope.label(key, scope.multiple)
+  const qualified = (key: string) =>
+    projects ? scope.project(key) : scope.label(key, scope.multiple)
   const before = qualified(edge.source),
     after = qualified(edge.target)
   let error = ''
@@ -542,9 +634,9 @@ export function Rewire({ id, reverse }: { id: string; reverse: boolean }) {
       </div>
       {!reverse && (
         <label className="field">
-          要插入的已有会话
+          {projects ? '要插入的已有项目' : '要插入的已有会话'}
           <select value={middle} onChange={(e) => select(e.target.value)}>
-            <option value="">请选择会话</option>
+            <option value="">{projects ? '请选择项目' : '请选择会话'}</option>
             {candidates.map((n) => (
               <option key={n.id} value={n.id}>
                 {qualified(n.id)}
@@ -559,22 +651,34 @@ export function Rewire({ id, reverse }: { id: string; reverse: boolean }) {
           : before + ' → ' + (middle ? qualified(middle) : '…') + ' → ' + after}
       </b>
       <p className="muted">
-        {reverse
-          ? '原来的连线将反向传递上下文。'
-          : '被插入的会话会读取前一段，后一段也会读到插入会话原有的历史和上游。'}
-        保留所有已有消息，仅影响接下来的提问。节点位置不变，可在右下角点「整理画布」重新排列。
+        {projects
+          ? '新连线只共享项目说明。原连线勾选的会话和记忆不会转给其他项目，已有的其他共享设置保持不变。'
+          : reverse
+            ? '原来的连线将反向传递上下文。'
+            : '被插入的会话会读取前一段，后一段也会读到插入会话原有的历史和上游。'}
+        保留所有已有消息，仅影响接下来的提问。
+        {!projects && '节点位置不变，可在右下角点「整理画布」重新排列。'}
       </p>
+      {projects && canArrange && (
+        <label className="share-reorder">
+          <input type="checkbox" checked={arrange} onChange={(e) => setArrange(e.target.checked)} />
+          按新顺序整理画布
+        </label>
+      )}
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button onClick={() => dialog('edge', id)}>取消</button>
+        <button onClick={() => (initial ? dialog('') : dialog('edge', id))}>取消</button>
         <button
           className="primary"
           disabled={!!error || (!middle && !reverse)}
           onClick={() => {
             flow().setEdges(update().edges)
-            if (!view.getState().active) show({ selected: reverse ? edge.source : edge.target })
+            if (!projects && !view.getState().active)
+              show({ selected: reverse ? edge.source : edge.target })
             dialog('')
-            say('连线已更新')
+            if (projects && arrange && canArrange)
+              organize(undefined, [edge.source, middle, edge.target].filter(Boolean))
+            else say('连线已更新')
           }}
         >
           {reverse ? '确认调转' : '确认插入'}
@@ -586,14 +690,15 @@ export function Rewire({ id, reverse }: { id: string; reverse: boolean }) {
 export function WireActions({ id }: { id: string }) {
   const edge = useFlowStore((s) => s.edges.find((e) => e.id === id))
   const fixedDirection = useFlowStore((s) => sourceOnly(s.nodes.find((n) => n.id === edge?.source)))
+  const projects = useFlowStore((s) => isRoot(s.nodes.find((n) => n.id === edge?.target)))
   if (!edge) return null
   return (
     <div className="actions wiring-actions">
       <button onClick={() => dialog('insert', id)}>
         <Plus size={14} />
-        插入已有会话
+        {projects ? '插入已有项目' : '插入已有会话'}
       </button>
-      {!fixedDirection && (
+      {(!fixedDirection || projects) && (
         <button onClick={() => dialog('reverse', id)}>
           <ArrowRightLeft size={14} />
           调转方向

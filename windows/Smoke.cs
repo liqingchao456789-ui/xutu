@@ -23,6 +23,11 @@ namespace Xutu
             try {
                 if(!smoke||!Trusted)throw new InvalidOperationException("Not test context");
                 string sample="00000000-0000-7000-8000-000000000001";
+                if(Host.DirectThread("open:"+visit+":"+sample,visit)!=sample ||
+                   Host.DirectThread("open:"+sample+":"+sample,visit)!="" ||
+                   Host.DirectThread("open:"+visit+":"+sample+"?extra",visit)!="" ||
+                   Host.DirectThread("open:"+visit+":https://example.com",visit)!="")
+                    throw new InvalidOperationException("Invalid direct navigation policy");
                 if(Host.Thread(Host.Link(sample))!=sample||Host.Thread("codex://threads/"+sample+"?extra")!=""||
                    Host.Link("../task")!=null||Host.Export("https://example.com",service.Origin))
                     throw new InvalidOperationException("Invalid link policy");

@@ -5,6 +5,7 @@ import { AssistantPanel } from './AssistantPanel'
 import { assistantLink } from './assistantLink'
 import { useState, useRef, useEffect } from 'react'
 import { Rewire, WireActions, WirePicker, Switch } from './Inspect'
+import { ProjectSharing } from './ProjectSharing'
 import { X, Trash2, ArrowRight, GitBranch, ArrowDownToLine } from 'lucide-react'
 import type { TopicEdgeData } from './types/flow'
 import { isTransmitting, resolveContext, snapshotSource } from './utils/inheritance'
@@ -150,8 +151,15 @@ function Bridges() {
       <div className="bridge-list">
         {filtered.map((e) => {
           const mode = e.data?.mode ?? 'full'
-          const active = isTransmitting(e, nodeById(e.target))
-          const status = mode === 'reference' ? '仅关联' : active ? modes[mode] : '已暂停'
+          const active = isTransmitting(e, nodeById(e.target), nodeById(e.source))
+          const status =
+            mode === 'reference'
+              ? '仅关联'
+              : active
+                ? isRoot(nodeById(e.target))
+                  ? '项目共享'
+                  : modes[mode]
+                : '已暂停'
           return (
             <div key={e.id} className="bridge-row">
               <button className="bridge-route" onClick={() => dialog('edge', e.id)}>
@@ -524,16 +532,17 @@ function Help() {
         <>
           <b>在 Codex 和画布之间切换</b>
           <div>
-            点「画布」会定位到正在聊的会话。单击另一张已关联的卡片，再点「返回 Codex」或按
-            ⌘W，就能在 Codex 打开它。没有选中会话时回到原窗口。点顶部「当前会话」可重新居中。
+            点「画布」定位正在聊的会话。单击卡片看关联，双击已关联的卡片直接进入对应的 Codex
+            原会话。也可以单击后点「返回 Codex」。打开原会话不会发送消息或附带画布上下文。
           </div>
         </>
       )}
       <b>从项目开始</b>
       {codexView ? (
         <div>
-          画布会自动发现本机 Codex 项目和会话。按 ⌘K
-          搜索标题，或点「定位新会话」找到刚加入的块。双击会话可读取正文，发送问题时会接续同一段对话。
+          画布会自动发现本机 Codex 项目和会话。按 ⌘K 搜索标题，或点「定位新会话」找到刚加入的块。
+          {overlay &&
+            '需要带上连线内容提问或切分对话时，单击卡片后选「画布内聊」。未关联的会话仍在画布内打开。'}
         </div>
       ) : (
         <div>
@@ -548,14 +557,14 @@ function Help() {
         在画布上点项目卡或目录里的项目名，展开或折叠这组对话。点小箭头可单独收起一侧。右上角显示当前项目和数量，点开可定位、新建或编辑项目。聊天时点项目名只展开或折叠目录。
       </div>
       <div>
-        项目起点记录共同背景。「新会话」会从这里开始。单击对话块查看来源，双击进入对话。点「返回画布」或按
-        Esc 回到原位置。按 ⌘ K 或 Ctrl K 搜索。
+        项目起点记录共同背景。「新会话」会从这里开始。在画布内聊天时，点「返回画布」或按 Esc
+        回到原位置。按 ⌘ K 或 Ctrl K 搜索。
       </div>
       {codexView && (
         <>
           <b>自动靠拢和视图书签</b>
           <div>
-            收起项目后，周围的项目会靠拢，重新展开时自动让出位置。要保持各项目的位置固定，在右下角「整理选项」里关闭「折叠时自动靠拢」。双击会话卡展开对话，返回时原卡片会短暂亮起。在顶部「切换界面」里可以开启「减少动效」。
+            收起项目后，周围的项目会靠拢，重新展开时自动让出位置。要保持各项目的位置固定，在右下角「整理选项」里关闭「折叠时自动靠拢」。在顶部「切换界面」里可以开启「减少动效」。
           </div>
           <div>
             按 B
@@ -568,6 +577,10 @@ function Help() {
         右下角点「整理画布」按项目和上下游排列，旁边的箭头可以只整理当前项目。右键项目也能单独整理。连线和正文保持不变。点「撤销」或用整理菜单恢复上次的位置。
       </div>
       <b>跨项目连线</b>
+      <div>
+        把项目卡右侧的 ＋
+        拖到另一张项目卡，或右键「连接项目」选择前后。默认共享项目名和说明，可额外勾选会话或记忆。只有直接接收的项目能沿这条线取用。点连线可更改共享内容、暂停或调转方向。把第三张项目卡拖到项目连线上就能插入。
+      </div>
       <div>
         所有项目都在同一张画布上。把一个会话右侧的 ＋
         拖到另一项目的会话，即可传递允许引用的上游内容。单击接收方查看来源。来源项目的说明仅作为引用。点击左上角的跨项目连线数量可集中查看和定位。收起项目不会停止传递，要暂停请点连线或关闭来源开关。
@@ -622,7 +635,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 {codexView ? '1.13.1' : '1.12'} · 基于{' '}
+        叙图 1.15.0 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}
@@ -632,7 +645,12 @@ function Help() {
   )
 }
 export function Dialogs() {
-  const { modal, item } = view()
+  const { modal, item, linkTarget } = view()
+  const edge = useFlowStore((s) =>
+    modal === 'edge' || modal === 'insert' ? s.edges.find((e) => e.id === item) : undefined,
+  )
+  const projects = edge && isRoot(nodeById(edge.target))
+  const pickingProjects = (modal === 'sources' || modal === 'after') && isRoot(nodeById(item))
   const excerpt = useExcerpt((s) => s.value)
   useEffect(() => {
     if (excerpt) dialog('import', 'excerpt')
@@ -650,14 +668,15 @@ export function Dialogs() {
     memory: item ? '编辑记忆' : '新建记忆块',
     bridges: '跨项目连线',
     split: '切分对话',
-    insert: '插入已有会话',
+    insert: projects ? '插入已有项目' : '插入已有会话',
     reverse: '调转连接方向',
-    after: '接到后面',
+    after: pickingProjects ? '连接项目' : '接到后面',
     new: '新建项目',
     edit: isRoot(nodeById(item)) ? '编辑项目' : '编辑会话',
     model: '模型设置',
-    edge: '上下文继承',
-    sources: '接到前面',
+    projectLink: '设置项目共享',
+    edge: projects ? '项目共享' : '上下文继承',
+    sources: pickingProjects ? '连接项目' : '接到前面',
     import: item === 'bind' ? '绑定已有会话' : widget ? '导入对话或项目' : '添加已有会话',
     preview: '上下文预览',
     delete: isMemory(nodeById(item)) ? '删除记忆' : '删除会话',
@@ -706,7 +725,13 @@ export function Dialogs() {
         {modal === 'import' && <Sources file={item === 'file'} />}
         {modal === 'split' && <SplitDialog initialMessage={item} />}
         {modal === 'bridges' && <Bridges />}
-        {modal === 'edge' && <EdgeForm id={item} />}
+        {modal === 'projectLink' && <ProjectSharing source={item} target={linkTarget} />}
+        {modal === 'edge' &&
+          (projects ? (
+            <ProjectSharing source={edge.source} target={edge.target} edge={edge} />
+          ) : (
+            <EdgeForm id={item} />
+          ))}
         {modal === 'help' && <Help />}
         {modal === 'preview' && <Preview id={item} />}
         {(modal === 'sources' || modal === 'after') && (

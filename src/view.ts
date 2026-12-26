@@ -32,6 +32,7 @@ export type Dialog =
   | 'new'
   | 'edit'
   | 'edge'
+  | 'projectLink'
   | 'sources'
   | 'import'
   | 'model'
@@ -71,6 +72,7 @@ type Visual = {
   list: boolean
   modal: Dialog
   item: string
+  linkTarget: string
   toast: string
   fit: number
   focus: number
@@ -102,6 +104,7 @@ const defaults: Visual = {
   list: false,
   modal: '',
   item: '',
+  linkTarget: '',
   toast: '',
   fit: 0,
   focus: 0,
@@ -170,11 +173,12 @@ export function say(toast: string) {
   show({ toast })
   timer = window.setTimeout(() => show({ toast: '' }), 3200)
 }
-export function dialog(modal: Dialog, item = '') {
+export function dialog(modal: Dialog, item = '', linkTarget = '') {
   if (modal === 'edit' && isMemory(nodeById(item))) modal = 'memory'
   show({
     modal,
     item,
+    linkTarget,
     menu: '',
     search: false,
     newPoint:

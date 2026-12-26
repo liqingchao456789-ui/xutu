@@ -57,6 +57,7 @@ const edge = z.object({
       enabled: z.boolean().optional(),
       mode: z.enum(['full', 'reference', 'summary', 'selected', 'snapshot']).default('full'),
       messageIds: z.array(id).optional(),
+      projectItems: z.array(id).optional(),
       snapshot: z.string().optional(),
     })
     .prefault({}),
@@ -143,11 +144,22 @@ function validated(input: unknown, canvas = false) {
   }
 
   const edgeIds = new Set<string>()
+  const byId = new Map(nodes.map((node) => [node.id, node]))
   for (const edge of edges) {
     const { id, source, target, data } = edge
     const outgoing = children.get(source)
     if (!outgoing || !incoming.has(target)) throw new Error('有连线指向不存在的节点。')
-    if (roots.has(target)) throw new Error('不能将连线接入项目根节点。')
+    if (roots.has(target)) {
+      const project = byId.get(source)!.data.projectId
+      if (!canvas || !roots.has(source) || project === byId.get(target)!.data.projectId)
+        throw new Error('只有其他项目起点能接入项目根节点。')
+      if (data.mode !== 'full' || data.messageIds || data.snapshot !== undefined)
+        throw new Error('项目间连线的继承方式无效。')
+      const items = data.projectItems ?? []
+      if (items.length !== new Set(items).size || items.some((key) =>
+        roots.has(key) || byId.get(key)?.data.projectId !== project))
+        throw new Error('共享内容必须是来源项目中的会话或记忆。')
+    } else if (data.projectItems) throw new Error('共享内容只能保存在项目间连线上。')
     if (memories.has(target)) throw Error('记忆块不能接收连线。')
     if (memories.has(source)) {
       if (data.mode === 'selected' || data.mode === 'summary')

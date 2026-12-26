@@ -78,6 +78,12 @@ namespace Xutu
             string value=Id(id);
             return value.Length==0 ? null : "codex://threads/"+value;
         }
+        public static string DirectThread(string text, string visit)
+        {
+            if(text==null || text.Length!=78 || Id(visit)=="" ||
+                !text.StartsWith("open:"+visit+":",StringComparison.Ordinal))return "";
+            return Id(text.Substring(42));
+        }
         public static string Thread(string url)
         {
             const string prefix="codex://threads/";

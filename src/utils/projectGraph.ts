@@ -62,6 +62,10 @@ export function owner(n: ChatNode | undefined): string {
 export function projectRoot(nodes: ChatNode[], projectId: string) {
   return nodes.find((n) => isRoot(n) && owner(n) === projectId)
 }
+export function projectPair(source?: ChatNode, target?: ChatNode) {
+  return !!(source && target && isRoot(source) && isRoot(target) && owner(source) &&
+    owner(target) && owner(source) !== owner(target))
+}
 export function emptyBoard(): WorkspaceData {
   return { nodes: [], edges: [], conversations: {} }
 }
@@ -166,7 +170,9 @@ export function appendGraph(
     target: nodes.get(e.target)!,
     data: e.data?.messageIds
       ? { ...e.data, messageIds: e.data.messageIds.map((id) => messages.get(id)!) }
-      : e.data,
+      : e.data?.projectItems
+        ? { ...e.data, projectItems: e.data.projectItems.map((id) => nodes.get(id)!).filter(Boolean) }
+        : e.data,
   }))
   return {
     data: { nodes: [...current.nodes, ...added], edges: [...current.edges, ...links], conversations },

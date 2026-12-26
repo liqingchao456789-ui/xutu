@@ -32,6 +32,25 @@ function ensureSeparate(nodes: ChatNode[]) {
   }
 }
 describe('arrange canvas', () => {
+  it('orders project chains and merges top to bottom, without repacking an unrelated group into the chain', () => {
+    const { nodes, edges } = build(12, 5, 11, 4, 3, 7)
+    const [end, right, left, beginning, first] = nodes.filter(isRoot)
+    const arrows = [
+      [beginning, left],
+      [beginning, right],
+      [right, end],
+      [left, end],
+      [first, beginning],
+    ]
+    for (const [source, target] of arrows)
+      edges.push({ id: source.id + target.id, source: source.id, target: target.id })
+    const result = applyPositions(nodes, planArrangement(nodes, edges))
+    ensureSeparate(result)
+    const box = (root: ChatNode) => bounds(result.filter((n) => owner(n) === owner(root)))
+    for (const [a, b] of arrows) expect(box(a).bottom).toBeLessThan(box(b).top)
+    expect(box(left).top).toBe(box(right).top)
+    expect(planArrangement(result, edges).size).toBe(0)
+  })
   it('keeps large catalogs compact, stable, collision-free and deterministic, including empty groups', () => {
     const { nodes, edges } = build(266, 22, 17, 13, 8, 7, 6, 2, 1, 0, 0)
     const original = structuredClone(nodes)

@@ -94,6 +94,7 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
   const fault = dbState((s) => s.error)
   const draft = view((s) => s.drafts[id])
   const hasDownstream = useFlowStore((s) => s.edges.some((e) => e.source === id))
+  const shared = useFlowStore((s) => s.edges.some((e) => e.data?.projectItems?.includes(id)))
   const native = useFlowStore((s) =>
     s.nodes.some((n) => n.id === id && n.data.external?.provider === 'codex'),
   )
@@ -148,6 +149,7 @@ export function SplitDialog({ initialMessage }: { initialMessage: string }) {
       <div className="split-instruction">
         点两条消息之间的剪刀，选择一个或多个切分位置。
         {native && '切分后各块将停止同步，Codex 保留完整的原会话。'}
+        {shared && '这段会话已通过项目共享。切分后只保留第一块的共享，新块需要单独勾选。'}
       </div>
       <div className="cut-list" ref={list} aria-label="选择切分位置">
         <div className="piece-heading original-piece">

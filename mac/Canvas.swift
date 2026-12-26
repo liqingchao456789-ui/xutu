@@ -153,6 +153,10 @@ final class CanvasWindow: NSWindow, WKNavigationDelegate, WKUIDelegate, WKScript
             sendEntry()
         } else if message.body as? String == "close" && trusted(message.frameInfo) {
             requestReturn()
+        } else if trusted(message.frameInfo), ready, !entryPending, !returning,
+                  let value = message.body as? String, let url = Policy.directThread(value, visit: visit) {
+            returning = true
+            onReturn?(url)
         }
     }
 

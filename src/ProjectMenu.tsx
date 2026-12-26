@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { organize } from './Arrange'
 import { onlyProject } from './codexPlaces'
 import { codexView } from './host'
+import { jumpToCodex, useDesktopJump } from './desktopJump'
 import {
   FolderPlus,
   FolderOpen,
@@ -16,6 +17,7 @@ import {
   ChevronRight,
   ChevronDown,
   ArrowRight,
+  ArrowRightLeft,
   Settings2,
   BetweenHorizontalStart,
 } from 'lucide-react'
@@ -45,6 +47,7 @@ import './projectMenu.css'
 export function ProjectMenu({ target }: { target: Popup }) {
   const panel = useRef<HTMLDivElement>(null)
   const { x, y, node, point, edge, tree, project: id } = target
+  const jump = useDesktopJump(node || '')
   const busy = useModel((s) => !!s.busy)
   const project = dbState((s) => s.projects.find((p) => p.id === id))
   const current = dbState((s) => s.id)
@@ -81,6 +84,8 @@ export function ProjectMenu({ target }: { target: Popup }) {
     return dbState.getState().id === id
   }
   const card = node && !isRoot(nodeById(node))
+  const projectEdge =
+    edge && isRoot(nodeById(flow().edges.find((e) => e.id === edge)?.target || ''))
   const memory = !!node && isMemory(nodeById(node))
   const title = card ? project.name + ' / ' + names(node) : project.name
   return (
@@ -113,6 +118,11 @@ export function ProjectMenu({ target }: { target: Popup }) {
       <p>{title}</p>
       {card && (
         <>
+          {jump && (
+            <button role="menuitem" onClick={() => jumpToCodex(node)}>
+              <ArrowRight />在 Codex 打开
+            </button>
+          )}
           <button
             role="menuitem"
             disabled={disabled}
@@ -121,7 +131,7 @@ export function ProjectMenu({ target }: { target: Popup }) {
             }}
           >
             <ArrowRight />
-            {memory ? '编辑记忆' : '进入对话'}
+            {memory ? '编辑记忆' : jump ? '画布内聊' : '进入对话'}
           </button>
           <button role="menuitem" onClick={() => toggleFocus(node)}>
             <Focus />
@@ -156,11 +166,11 @@ export function ProjectMenu({ target }: { target: Popup }) {
         <>
           <button role="menuitem" onClick={() => dialog('insert', edge)}>
             <BetweenHorizontalStart />
-            插入已有会话
+            {projectEdge ? '插入已有项目' : '插入已有会话'}
           </button>
           <button role="menuitem" onClick={() => dialog('edge', edge)}>
             <Settings2 />
-            上下文继承
+            {projectEdge ? '项目共享' : '上下文继承'}
           </button>
           <hr />
         </>
@@ -204,6 +214,12 @@ export function ProjectMenu({ target }: { target: Popup }) {
       {!card && !edge && (
         <>
           <hr />
+          {(node || tree) && (
+            <button role="menuitem" onClick={() => dialog('sources', activeRoot(id))}>
+              <ArrowRightLeft />
+              连接项目
+            </button>
+          )}
           {(node || tree) && (
             <button
               role="menuitem"

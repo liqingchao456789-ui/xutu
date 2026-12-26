@@ -1,0 +1,251 @@
+{
+  "type": "xutu-canvas",
+  "version": 1,
+  "folded": [],
+  "data": {
+    "nodes": [
+      {
+        "id": "city",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 196
+        },
+        "data": {
+          "projectId": "sound",
+          "topic": "城市声景",
+          "projectRoot": true,
+          "brief": "收录沿江街区的环境音，记录采集日期和地点。"
+        }
+      },
+      {
+        "id": "market",
+        "type": "chat",
+        "position": {
+          "x": 354,
+          "y": 0
+        },
+        "data": {
+          "projectId": "sound",
+          "topic": "清晨的菜市场"
+        }
+      },
+      {
+        "id": "budget",
+        "type": "chat",
+        "position": {
+          "x": 354,
+          "y": 196
+        },
+        "data": {
+          "projectId": "sound",
+          "topic": "录音设备预算"
+        }
+      },
+      {
+        "id": "note",
+        "type": "chat",
+        "position": {
+          "x": 354,
+          "y": 392
+        },
+        "data": {
+          "projectId": "sound",
+          "topic": "声音标注约定",
+          "memory": {
+            "text": "人声片段需先征得同意。"
+          }
+        }
+      },
+      {
+        "id": "guide",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 694
+        },
+        "data": {
+          "projectId": "hiking",
+          "topic": "山野手册",
+          "projectRoot": true,
+          "brief": "编写一份从集市走到林间的周末步行指南。"
+        }
+      },
+      {
+        "id": "walk",
+        "type": "chat",
+        "position": {
+          "x": 354,
+          "y": 694
+        },
+        "data": {
+          "projectId": "hiking",
+          "topic": "林间步道导览"
+        }
+      },
+      {
+        "id": "film",
+        "type": "chat",
+        "position": {
+          "x": 0,
+          "y": 1010
+        },
+        "data": {
+          "projectId": "festival",
+          "topic": "南岸影展",
+          "projectRoot": true,
+          "brief": "为周末的户外放映安排一场导览。"
+        }
+      },
+      {
+        "id": "opening",
+        "type": "chat",
+        "position": {
+          "x": 354,
+          "y": 1010
+        },
+        "data": {
+          "projectId": "festival",
+          "topic": "映前步行活动"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "city-to-market",
+        "type": "topic",
+        "source": "city",
+        "target": "market",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "city-to-budget",
+        "type": "topic",
+        "source": "city",
+        "target": "budget",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "guide-to-walk",
+        "type": "topic",
+        "source": "guide",
+        "target": "walk",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "film-to-opening",
+        "type": "topic",
+        "source": "film",
+        "target": "opening",
+        "data": {
+          "label": "",
+          "mode": "full"
+        }
+      },
+      {
+        "id": "city-to-guide",
+        "type": "topic",
+        "source": "city",
+        "target": "guide",
+        "data": {
+          "label": "",
+          "mode": "full",
+          "projectItems": [
+            "market",
+            "note"
+          ]
+        }
+      },
+      {
+        "id": "guide-to-film",
+        "type": "topic",
+        "source": "guide",
+        "target": "film",
+        "data": {
+          "label": "",
+          "mode": "full",
+          "projectItems": []
+        }
+      }
+    ],
+    "conversations": {
+      "market": {
+        "nodeId": "market",
+        "messages": [
+          {
+            "id": "market-m0",
+            "role": "user",
+            "content": "周末几点能录到市场开门？",
+            "timestamp": 1735689800000
+          },
+          {
+            "id": "market-m1",
+            "role": "assistant",
+            "content": "早上七点。先录一分钟环境音，再走到卖花的摊位旁。",
+            "timestamp": 1735689803000
+          }
+        ]
+      },
+      "budget": {
+        "nodeId": "budget",
+        "messages": [
+          {
+            "id": "budget-m0",
+            "role": "user",
+            "content": "准备买哪支录音笔？",
+            "timestamp": 1735689900000
+          },
+          {
+            "id": "budget-m1",
+            "role": "assistant",
+            "content": "先用现有设备试录。这条会话没有被选来共享。",
+            "timestamp": 1735689903000
+          }
+        ]
+      },
+      "walk": {
+        "nodeId": "walk",
+        "messages": [
+          {
+            "id": "walk-m0",
+            "role": "user",
+            "content": "这条线路适合怎么介绍？",
+            "timestamp": 1735690200000
+          },
+          {
+            "id": "walk-m1",
+            "role": "assistant",
+            "content": "沿江出发，穿过早市，从老桥旁的石阶进入林间。",
+            "timestamp": 1735690203000
+          }
+        ]
+      },
+      "opening": {
+        "nodeId": "opening",
+        "messages": [
+          {
+            "id": "opening-m0",
+            "role": "user",
+            "content": "步行活动的起点在哪儿？",
+            "timestamp": 1735690400000
+          },
+          {
+            "id": "opening-m1",
+            "role": "assistant",
+            "content": "建议从码头的指示牌旁集合。",
+            "timestamp": 1735690403000
+          }
+        ]
+      }
+    }
+  }
+}

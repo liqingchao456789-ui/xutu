@@ -75,6 +75,12 @@ struct RulesTests {
         run("INSERT INTO settings VALUES ('a','desktop-last-route-v1','{\"route\":\"/local/\(id)\"}')")
         precondition(DesktopRoute.read(file) == id)
         precondition(Policy.threadURL(id)?.absoluteString == "codex://threads/" + id)
+        let visit = UUID().uuidString.lowercased()
+        let request = "open:" + visit + ":" + id
+        precondition(Policy.directThread(request, visit: visit) == Policy.threadURL(id))
+        precondition(Policy.directThread(request, visit: id) == nil)
+        precondition(Policy.directThread(request+"?extra", visit: visit) == nil)
+        precondition(Policy.directThread("open:"+visit+":https://example.com", visit: visit) == nil)
         run("INSERT INTO settings SELECT 'b',key,value FROM settings WHERE key='desktop-last-route-v1'")
         precondition(DesktopRoute.read(file) == nil)
         run("DELETE FROM settings WHERE scope='b'")

@@ -120,3 +120,20 @@
   gap: 4px;
   font-size: 12px;
 }
+.inherit-panel .direct-actions {
+  padding: 11px 9px;
+  gap: 3px;
+}
+.inherit-panel .inspect-actions.direct-actions button {
+  padding-inline: 6px;
+  font-size: 12px;
+  gap: 3px;
+}
+.inherit-panel .direct-actions button:first-child {
+  min-width: 26px;
+}
+@media (min-width: 1041px) and (max-width: 1230px) {
+  .studio.with-nav .direct-actions .primary svg {
+    display: none;
+  }
+}

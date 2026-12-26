@@ -18,7 +18,7 @@ struct Navigation {
               !web.configuration.websiteDataStore.isPersistent else { fatalError("unexpected storage") }
         var count = 0
         window.onReturn = { url in
-            let expected = count < 2 ? Policy.threadURL(ids[1-count]) : nil
+            let expected = count == 3 ? Policy.threadURL(ids[0]) : count < 2 ? Policy.threadURL(ids[1-count]) : nil
             guard expected == url else {
                 print("wrong return URL for visit",count, url?.absoluteString ?? "nil")
                 exit(3)
@@ -28,11 +28,11 @@ struct Navigation {
         }
         window.loadCanvas(error: nil)
         Task { @MainActor in
-            for index in 0..<3 {
+            for index in 0..<4 {
                 let from = index % 2
                 let frame = [CGRect(x: 0, y: 0, width: 1512, height: 949),
                              CGRect(x: 85, y: 72, width: 1180, height: 730),
-                             CGRect(x: 0, y: 0, width: 1440, height: 890)][index]
+                             CGRect(x: 0, y: 0, width: 1440, height: 890)][min(index,2)]
                 window.setFrame(frame, display: true)
                 window.orderFrontRegardless()
                 guard window.frame == frame, window.isOpaque,
@@ -217,14 +217,19 @@ struct Navigation {
                     """)
                     try? await Task.sleep(nanoseconds: 220_000_000)
                 }
-                if index == 1 { window.requestReturn() }
+                if index == 3 {
+                    _ = try? await web.evaluateJavaScript("""
+                        document.querySelector('article[data-project-root="false"]:not([data-codex-current])')
+                            .dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}))
+                    """)
+                } else if index == 1 { window.requestReturn() }
                 else { _ = try? await web.evaluateJavaScript("document.querySelector('button.native-back').click()") }
                 for _ in 0..<20 where count == index {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
                 guard count == index+1 else { print("no return",index);exit(5) }
             }
-            print("PASS button, Cmd-W path, ordinary return without a target")
+            print("PASS button, Cmd-W, ordinary return, direct double click to the exact native thread")
             exit(0)
         }
         withExtendedLifetime(window) { app.run() }

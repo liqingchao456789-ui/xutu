@@ -22,13 +22,14 @@ type Placement = {
   folds: string[]
   automatic: boolean
 }
-const history = create<{ last?: Placement; request?: { project?: string; undo?: boolean } }>(
+type FrameRequest = { project?: string; focus?: string[] }
+const history = create<{ last?: Placement; request?: FrameRequest & { undo?: boolean } }>(
   () => ({}),
 )
 
-export function organize(project?: string) {
+export function organize(project?: string, focus?: string[]) {
   show({ menu: '', popup: null, toast: '' })
-  history.setState({ request: { project } })
+  history.setState({ request: { project, focus } })
 }
 function undo() {
   show({ menu: '' })
@@ -44,7 +45,7 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
   const { ids, shifts, auto } = mapFolds()
   const project = dbState((s) => s.projects.find((p) => p.id === current))
   const [notice, setNotice] = useState<{ text: string } | null>(null)
-  const [fit, setFit] = useState<{ project?: string } | null>(null)
+  const [fit, setFit] = useState<FrameRequest | null>(null)
   const count = useFlowStore((s) => s.nodes.length)
   useEffect(() => {
     if (!request) return
@@ -73,6 +74,7 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
     }
     const changes = planArrangement(nodes, flow().edges, request.project)
     if (!changes.size) {
+      if (request.focus) setFit(request)
       say('已经整理好了')
       return
     }
@@ -86,6 +88,10 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
       ? dbState.getState().projects.find((p) => p.id === request.project)?.name
       : ''
     setNotice({ text: name ? '已整理「' + name + '」' : '已整理画布 · ' + nodes.length + ' 个块' })
+    if (request.focus) {
+      setFit(request)
+      return
+    }
     const focus = see().selected || see().codexHere
     const n = nodes.find((n) => n.id === focus)
     if (
@@ -103,7 +109,7 @@ export function Arrange({ frame }: { frame: (duration?: number, focus?: string[]
           .nodes.filter((n) => owner(n) === fit.project)
           .map((n) => n.id)
       : undefined
-    frame(0, ids)
+    frame(0, fit.focus ?? ids)
     setFit(null)
   }, [fit])
   useEffect(() => {
