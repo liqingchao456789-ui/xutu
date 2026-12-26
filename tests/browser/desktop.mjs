@@ -407,6 +407,23 @@ async function exerciseLibrary() {
   await shot('new')
   if (await button('全部展开').count()) await button('全部展开').click()
   assert.equal(await page.locator('.nav-folder[aria-expanded="true"]').count(), projects.length)
+  await page.locator('.mapBox.dense').waitFor()
+  await page.waitForTimeout(440)
+  await enter(extra.id)
+  await assertCentered(extra)
+  // Paint containment on large maps must not clip the parts of the ports
+  // outside the card. Test hit detection on both sides at reading scale.
+  const reachable = await marked.evaluate((card) => {
+    const bounds = card.getBoundingClientRect()
+    return ['left', 'right'].map((side) => {
+      const port = card.querySelector('.react-flow__handle-' + side)
+      const r = port.getBoundingClientRect()
+      const x = side === 'left' ? bounds.left - 3 : bounds.right + 3
+      return port.contains(document.elementFromPoint(x, r.y + r.height / 2))
+    })
+  })
+  assert.deepEqual(reachable, [true, true], 'both ports remain accessible on a dense canvas')
+  console.log('PASS dense canvas, re-centering and both connection ports')
   await button('全部收起').click()
   assert.equal(await page.locator('.nav-folder[aria-expanded="true"]').count(), 0)
   await page.waitForTimeout(350)

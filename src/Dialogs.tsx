@@ -671,7 +671,7 @@ function Help() {
         {!widget && '模型设置里可以选择本地笔记、Codex 或兼容接口。'}
       </div>
       <div className="muted">
-        叙图 1.16.0 · 基于{' '}
+        叙图 1.17.0 · 基于{' '}
         <a href="https://github.com/caudal-labs/caudalflow" rel="noreferrer" target="_blank">
           CaudalFlow
         </a>{' '}

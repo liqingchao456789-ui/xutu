@@ -204,6 +204,14 @@ struct Navigation {
                     await expectTheme("paper")
                     _ = try? await web.evaluateJavaScript("document.querySelector('.look-check').click()")
                     await expectTheme("pine")
+                    await expectBackground("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'")
+                    _ = try? await web.evaluateJavaScript("document.querySelectorAll('.look-scenes button')[1].click()")
+                    await expectBackground("document.querySelector('.scene')?.dataset.backdrop==='dots'")
+                    _ = try? await web.evaluateJavaScript("document.querySelectorAll('.look-scenes button')[2].click()")
+                    await expectBackground("getComputedStyle(document.querySelector('.scene-art')).backgroundImage.includes('pine.png')")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-scenes button').click()")
+                    await expectBackground("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'")
+                    print("PASS WebKit illustrated canvas, dots and original artwork")
                     _ = try? await web.evaluateJavaScript("""
                         (()=>{
                           const canvas=document.createElement('canvas')
@@ -224,7 +232,7 @@ struct Navigation {
                             if (try? await web.evaluateJavaScript(check) as? Bool) == true { return }
                             try? await Task.sleep(nanoseconds: 80_000_000)
                         }
-                        print("WebKit could not apply a local background", check)
+                        print("WebKit could not apply the background", check)
                         exit(14)
                     }
                     await expectBackground("document.querySelector('.scene[data-custom] img')?.naturalWidth===40")

@@ -57,7 +57,13 @@ namespace Xutu
                 await Browser.ExecuteScriptAsync("document.querySelector('.look-check').click()");
                 await Expect("document.querySelector('.app').dataset.theme==='pine'");
                 await Expect("document.querySelectorAll('.scene-light').length===1");
+                await Expect("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'");
+                await Browser.ExecuteScriptAsync("document.querySelectorAll('.look-scenes button')[1].click()");
+                await Expect("document.querySelector('.scene')?.dataset.backdrop==='dots'");
+                await Browser.ExecuteScriptAsync("document.querySelectorAll('.look-scenes button')[2].click()");
                 await Expect("getComputedStyle(document.querySelector('.scene-art')).backgroundImage.includes('pine.png')");
+                await Browser.ExecuteScriptAsync("document.querySelector('.look-scenes button').click()");
+                await Expect("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'");
                 await Browser.ExecuteScriptAsync(@"(()=>{
                     const canvas=document.createElement('canvas');
                     canvas.width=40;canvas.height=30;

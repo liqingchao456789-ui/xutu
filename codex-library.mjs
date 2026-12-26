@@ -140,7 +140,7 @@ async function withLibrary(cli, signal, action, { writing = false, catalog = fal
       if ((finished.get(key) ?? turn.status) !== 'completed') throw uncertain()
     }
     const hello = await rpc('initialize', {
-      clientInfo: { name: 'xutu', title: '叙图', version: '1.16.0' },
+      clientInfo: { name: 'xutu', title: '叙图', version: '1.17.0' },
       capabilities: catalog ? { experimentalApi: true, requestAttestation: false } : null,
     })
     send({ method: 'initialized', params: {} })

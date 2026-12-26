@@ -1,6 +1,7 @@
 /* Keep React Flow's measured handle centres stable. The transparent hit area
    grows as the viewport zooms out, but stays narrower than the gap between cards. */
 .mapBox {
+  --hit: 30px;
   --blocked: #ba3829;
 }
 .graph .mapBox {

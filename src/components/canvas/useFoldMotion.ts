@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { codexView } from '../../host'
+import { size } from '../../project'
 import { noShifts } from '../../folds'
 import { motion, onCanvasInteraction, play } from '../../codexMotion'
 import type { Shifts } from '../../utils/foldLayout'
@@ -20,40 +22,63 @@ function slideGroups(
   // layout update. Deferring by a frame can expose the end position first.
   const input = onCanvasInteraction(stop)
   queueMicrotask(() => {
-    if (!box.isConnected || input.signal.aborted) return
-    const groups = new Map(nodes.map((n) => [n.id, owner(n)]))
+    if (!box.isConnected || input.signal.aborted) return release()
+    const viewport = box.querySelector<HTMLElement>('.react-flow__viewport')
+    if (!viewport) return release()
+    const matrix = new DOMMatrix(viewport.style.transform)
+    const zoom = matrix.a
+    const screen = { left: 0, top: 0, width: box.clientWidth, height: box.clientHeight }
+    const byId = new Map(nodes.map((n) => [n.id, n]))
     const links = new Map(edges.map((e) => [e.id, e]))
-    const screen = box.getBoundingClientRect()
-    const viewport = box.querySelector('.react-flow__viewport')
-    const zoom = viewport ? new DOMMatrix(getComputedStyle(viewport).transform).a : 1
     const moves: [Element, string][] = []
-    function move(el: Element, id: string, mini = false) {
-      const d = distances.get(id)
+    const fades: Element[] = []
+    // The card footprint is fixed. Cull in graph space so hundreds of
+    // off-screen cards and paths do not each request a layout measurement.
+    function move(el: Element, from: ChatNode, to: ChatNode = from, mini = false) {
+      const d = distances.get(owner(from))
       if (!d) return
-      if (!mini && !crossesViewport(el.getBoundingClientRect(), screen, d.x * zoom, d.y * zoom))
-        return
+      if (!mini) {
+        const a = from.position,
+          b = to.position
+        const rect = {
+          left: matrix.e + Math.min(a.x, b.x) * zoom,
+          top: matrix.f + Math.min(a.y, b.y) * zoom,
+          width: (size.width + Math.abs(a.x - b.x)) * zoom,
+          height: (size.height + Math.abs(a.y - b.y)) * zoom,
+        }
+        if (!crossesViewport(rect, screen, d.x * zoom, d.y * zoom)) return
+      }
       moves.push([el, d.x + 'px ' + d.y + 'px'])
     }
     for (const card of box.querySelectorAll<HTMLElement>('.react-flow__node')) {
-      move(card, groups.get(card.dataset.id!)!)
+      const node = byId.get(card.dataset.id!)
+      if (node) move(card, node)
     }
     // React Flow draws the mini-map in the order of the visible nodes.
     box
       .querySelectorAll('.react-flow__minimap-node')
-      .forEach((el, i) => move(el, owner(nodes[i]), true))
+      .forEach((el, i) => nodes[i] && move(el, nodes[i], nodes[i], true))
     for (const line of box.querySelectorAll<HTMLElement>('.react-flow__edge,[data-edge-key]')) {
       const e = links.get(line.dataset.edgeKey ?? line.dataset.id!)
       if (!e) continue
-      const source = groups.get(e.source)!,
-        target = groups.get(e.target)!
-      if (source === target) move(line, source)
-      else if (distances.has(source) || distances.has(target)) {
-        // A cross-project curve changes shape as well as position.
-        const a = play(line, [{ opacity: 0 }, { opacity: 1 }], 145, 68 + delay)
-        if (a) running.push(a)
-      }
+      const source = byId.get(e.source),
+        target = byId.get(e.target)
+      if (!source || !target) continue
+      if (owner(source) === owner(target)) move(line, source, target)
+      else if (distances.has(owner(source)) || distances.has(owner(target))) fades.push(line)
     }
-    // Finish geometry reads before starting translations on visible elements.
+    // Hundreds of new compositor layers can stall the initial zoom into a
+    // project. Keep a single transition for a densely packed overview.
+    if (moves.length > 100) {
+      moves.length = 0
+      fades.length = 0
+      const a = play(viewport, [{ opacity: 0.8 }, { opacity: 1 }], 155)
+      if (a) running.push(a)
+    }
+    for (const line of fades) {
+      const a = play(line, [{ opacity: 0 }, { opacity: 1 }], 145, 68 + delay)
+      if (a) running.push(a)
+    }
     for (const [el, translate] of moves) {
       const a = play(el, [{ translate }, { translate: '0 0' }], 205, delay)
       if (a) running.push(a)
@@ -118,7 +143,13 @@ export function useFoldMotion(
       finish()
       return
     }
-    if (nodes.length > 90 && box.current) {
+    // Local wires move rigidly with their project. Cross-project curves on
+    // small boards still interpolate both endpoints independently.
+    if (
+      codexView &&
+      box.current &&
+      (nodes.length > 32 || !edges.some((edge) => edge.data?.cross))
+    ) {
       finish()
       return slideGroups(box.current, nodes, edges, distances, delay)
     }

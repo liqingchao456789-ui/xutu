@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTreeFolded, toggleTreeProject, useTreeFolds, setTreeFolded } from './projectTree'
 import { codexView, isWindows, widget } from './host'
 import { selectDesktopCard } from './desktopJump'
@@ -137,13 +137,159 @@ function TreeBranch({ folded, children }: { folded: boolean; children: () => Rea
   )
 }
 
+// Folding a project should not rebuild every other expanded session list.
+const ProjectGroup = memo(function ProjectGroup({
+  project,
+  items,
+}: {
+  project: { id: string; name: string; example: boolean }
+  items: ChatNode[]
+}) {
+  const active = view((s) => s.active)
+  const choosing = view((s) => s.choosing)
+  const multi = view((s) => s.multi)
+  const selected = view((s) => s.selected)
+  const codexHere = view((s) => s.codexHere)
+  const { id, name } = project
+  const here = dbState((s) => s.id === id)
+  const folded = useTreeFolds((s) => s[id] ?? !here)
+  const disabled = useModel((s) => !!s.busy && !here)
+
+  const sessions = items.filter((n) => !isMemory(n))
+  const ordinal = new Map(sessions.map((n, i) => [n.id, i + 1]))
+  if (sessions.some((n) => n.data.catalog))
+    sessions.sort(
+      (a, b) =>
+        (b.data.catalog?.updatedAt ?? (b.data.created ?? 0) / 1000) -
+        (a.data.catalog?.updatedAt ?? (a.data.created ?? 0) / 1000),
+    )
+  const memories = items.filter(isMemory)
+  function row(n: ChatNode, i: number) {
+    const memory = isMemory(n)
+    const label = active ? names(n.id) : n.data.topic
+    return (
+      <button
+        key={n.id}
+        data-tree-node={n.id}
+        data-tree-memory={memory || undefined}
+        className={
+          (active || selected || (!choosing && codexHere)) === n.id || multi.includes(n.id)
+            ? 'current'
+            : ''
+        }
+        title={memory ? '记忆 · ' + n.data.topic : undefined}
+        disabled={disabled}
+        onClick={(event) => {
+          if (!active && (choosing || event.shiftKey)) toggle(n.id)
+          else if (memory && active) openChat(n.id)
+          else if (visitProject(id) && !selectDesktopCard(n.id)) openChat(n.id)
+        }}
+      >
+        {memory ? (
+          <Bookmark size={15} />
+        ) : active ? (
+          <MessageSquare size={15} />
+        ) : (
+          <code>{number(ordinal.get(n.id) ?? i + 1)}</code>
+        )}
+        <span>{label}</span>
+      </button>
+    )
+  }
+  return (
+    <section
+      className={'project-group' + (here ? ' current-project' : '')}
+      key={id}
+      data-project-id={id}
+    >
+      <div className="project-row" data-tree-project={id}>
+        <button
+          className="fold-arrow"
+          title={folded ? '只展开目录' : '只折叠目录'}
+          aria-expanded={!folded}
+          aria-label={(folded ? '展开项目' : '折叠项目') + '「' + name + '」'}
+          onClick={(event) => {
+            event.stopPropagation()
+            toggleTreeProject(id)
+          }}
+        >
+          <ChevronRight size={14} />
+        </button>
+        <button
+          className="nav-folder"
+          title={(folded ? '展开' : '折叠') + '「' + name + '」'}
+          aria-expanded={!folded}
+          aria-label={name}
+          aria-current={here ? 'true' : undefined}
+          onClick={(event) => {
+            event.stopPropagation()
+            toggleProjectDisplay(id, 'tree')
+          }}
+        >
+          <Folder size={15} />
+          <b>{name}</b>
+          {folded ? (
+            <small className="tree-count">
+              {sessions.length}
+              {memories.length > 0 && (
+                <>
+                  <Bookmark size={11} />
+                  {memories.length}
+                </>
+              )}
+            </small>
+          ) : (
+            project.example && <small>示例</small>
+          )}
+        </button>
+        <button
+          className="project-add"
+          title={'在「' + name + '」新建会话'}
+          disabled={disabled}
+          onClick={() => {
+            if (visitProject(id)) branch()
+          }}
+        >
+          <Plus size={15} />
+        </button>
+      </div>
+      <TreeBranch folded={folded}>
+        {() => (
+          <>
+            {!items.length && <div className="tree-empty">暂无会话</div>}
+            {sessions.map(row)}
+            {memories.length > 0 && (
+              <>
+                <div className="tree-memory-heading">记忆 · {memories.length}</div>
+                {memories.map(row)}
+              </>
+            )}
+          </>
+        )}
+      </TreeBranch>
+    </section>
+  )
+})
+
 function ProjectTree() {
-  const { active, choosing, multi, selected, codexHere } = view()
+  const active = view((s) => s.active)
+  const selected = view((s) => s.selected)
+  const codexHere = view((s) => s.codexHere)
   const current = dbState((s) => s.id)
   const projects = dbState((s) => s.projects)
   const busy = useModel((s) => s.busy)
-  const folds = useTreeFolds()
   const nodes = useFlowStore((s) => s.nodes)
+  const grouped = useMemo(() => {
+    const sets = new Map<string, ChatNode[]>()
+    for (const item of nodes) {
+      if (isRoot(item)) continue
+      const id = owner(item)
+      const entries = sets.get(id)
+      if (entries) entries.push(item)
+      else sets.set(id, [item])
+    }
+    return sets
+  }, [nodes])
   const scroll = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const group = scroll.current?.querySelector('.current-project')
@@ -160,127 +306,9 @@ function ProjectTree() {
         </button>
       </div>
       <div className="project-tree" ref={scroll}>
-        {projects.map((project) => {
-          const { id, name } = project
-          const here = id === current
-          const folded = folds[id] ?? !here
-          const disabled = !!busy && !here
-          const items = nodes.filter((n) => !isRoot(n) && owner(n) === id)
-          const sessions = items.filter((n) => !isMemory(n))
-          const ordinal = new Map(sessions.map((n, i) => [n.id, i + 1]))
-          if (sessions.some((n) => n.data.catalog))
-            sessions.sort(
-              (a, b) =>
-                (b.data.catalog?.updatedAt ?? (b.data.created ?? 0) / 1000) -
-                (a.data.catalog?.updatedAt ?? (a.data.created ?? 0) / 1000),
-            )
-          const memories = items.filter(isMemory)
-          function row(n: ChatNode, i: number) {
-            const memory = isMemory(n)
-            const label = active ? names(n.id) : n.data.topic
-            return (
-              <button
-                key={n.id}
-                data-tree-node={n.id}
-                data-tree-memory={memory || undefined}
-                className={
-                  (active || selected || (!choosing && codexHere)) === n.id || multi.includes(n.id)
-                    ? 'current'
-                    : ''
-                }
-                title={memory ? '记忆 · ' + n.data.topic : undefined}
-                disabled={disabled}
-                onClick={(event) => {
-                  if (!active && (choosing || event.shiftKey)) toggle(n.id)
-                  else if (memory && active) openChat(n.id)
-                  else if (visitProject(id) && !selectDesktopCard(n.id)) openChat(n.id)
-                }}
-              >
-                {memory ? (
-                  <Bookmark size={15} />
-                ) : active ? (
-                  <MessageSquare size={15} />
-                ) : (
-                  <code>{number(ordinal.get(n.id) ?? i + 1)}</code>
-                )}
-                <span>{label}</span>
-              </button>
-            )
-          }
-          return (
-            <section
-              className={'project-group' + (here ? ' current-project' : '')}
-              key={id}
-              data-project-id={id}
-            >
-              <div className="project-row" data-tree-project={id}>
-                <button
-                  className="fold-arrow"
-                  title={folded ? '只展开目录' : '只折叠目录'}
-                  aria-expanded={!folded}
-                  aria-label={(folded ? '展开项目' : '折叠项目') + '「' + name + '」'}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    toggleTreeProject(id)
-                  }}
-                >
-                  <ChevronRight size={14} />
-                </button>
-                <button
-                  className="nav-folder"
-                  title={(folded ? '展开' : '折叠') + '「' + name + '」'}
-                  aria-expanded={!folded}
-                  aria-label={name}
-                  aria-current={here ? 'true' : undefined}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    toggleProjectDisplay(id, 'tree')
-                  }}
-                >
-                  <Folder size={15} />
-                  <b>{name}</b>
-                  {folded ? (
-                    <small className="tree-count">
-                      {sessions.length}
-                      {memories.length > 0 && (
-                        <>
-                          <Bookmark size={11} />
-                          {memories.length}
-                        </>
-                      )}
-                    </small>
-                  ) : (
-                    project.example && <small>示例</small>
-                  )}
-                </button>
-                <button
-                  className="project-add"
-                  title={'在「' + name + '」新建会话'}
-                  disabled={disabled}
-                  onClick={() => {
-                    if (visitProject(id)) branch()
-                  }}
-                >
-                  <Plus size={15} />
-                </button>
-              </div>
-              <TreeBranch folded={folded}>
-                {() => (
-                  <>
-                    {!items.length && <div className="tree-empty">暂无会话</div>}
-                    {sessions.map(row)}
-                    {memories.length > 0 && (
-                      <>
-                        <div className="tree-memory-heading">记忆 · {memories.length}</div>
-                        {memories.map(row)}
-                      </>
-                    )}
-                  </>
-                )}
-              </TreeBranch>
-            </section>
-          )
-        })}
+        {projects.map((project) => (
+          <ProjectGroup key={project.id} project={project} items={grouped.get(project.id) ?? []} />
+        ))}
       </div>
     </>
   )

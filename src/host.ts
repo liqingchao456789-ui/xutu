@@ -81,7 +81,7 @@ export function initializeHost() {
   }
   if (!widget || window.parent === window) return
   const host = new McpApp(
-    { name: 'xutu', version: '1.16.0' },
+    { name: 'xutu', version: '1.17.0' },
     { availableDisplayModes: ['fullscreen', 'inline'] },
     { autoResize: false },
   )

@@ -1,3 +1,4 @@
+import { cardIndex } from '../../utils/cardIndex'
 import { skin } from '../../layout'
 import { appearance, activeTheme } from '../../appearance/store'
 import { Backdrop } from '../../appearance/Backdrop'
@@ -44,7 +45,6 @@ import {
   useReactFlow,
   useConnection,
   useStore,
-  useViewport,
   useNodesInitialized,
   EdgeLabelRenderer,
 } from '@xyflow/react'
@@ -130,20 +130,15 @@ function FoldButton({ project }: { project: string }) {
     </button>
   )
 }
-const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
+const labelZoom = 0.26
+const summary = cardIndex()
+// React Flow passes absolute coordinates on every layout change. Only the
+// wrapper needs them. The face reads other live values from its stores.
+const Card = memo(CardFace, (a, b) => a.id === b.id && a.data === b.data)
+function CardFace({ id, data }: NodeProps<ChatNode>) {
+  const distant = useStore((s) => codexView && s.transform[2] < labelZoom)
   const msgs = useChatStore((s) => s.conversations[id]?.messages)
-  const inputs = useFlowStore(
-    (s) =>
-      s.edges.filter(
-        (e) =>
-          e.target === id &&
-          isTransmitting(
-            e,
-            s.nodes.find((n) => n.id === id),
-            s.nodes.find((n) => n.id === e.source),
-          ),
-      ).length,
-  )
+  const { inputs, idx, count, noteCount, outgoing } = useFlowStore((s) => summary(s, id))
   const pid = data.projectId!
   const root = id === 'root' || !!data.projectRoot
   const mapFolded = mapFolds((s) => root && s.ids.includes(pid))
@@ -155,20 +150,7 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
   const unopened = !!data.catalog?.pending && !data.catalog.missing && !data.brief && !msgs?.length
   const projects = dbState((s) => s.projects)
   const index = projects.findIndex((p) => p.id === pid)
-  const count = useFlowStore((s) =>
-    root ? s.nodes.filter((n) => owner(n) === pid && !isRoot(n) && !isMemory(n)).length : 0,
-  )
-  const noteCount = useFlowStore((s) =>
-    root ? s.nodes.filter((n) => owner(n) === pid && isMemory(n)).length : 0,
-  )
-  const outgoing = useFlowStore((s) => (memory ? s.edges.filter((e) => e.source === id).length : 0))
   const chosen = view((s) => s.multi.includes(id))
-  const idx = useFlowStore(
-    (s) =>
-      s.nodes
-        .filter((n) => owner(n) === pid && !isRoot(n) && !isMemory(n))
-        .findIndex((n) => n.id === id) + 1,
-  )
   const many = projects.length > 1
   const title = projects[index]?.name
   const color = ['#5276b6', '#278574', '#b1773b', '#9c6094', '#7274c4', '#b35b5b'][index % 6]
@@ -279,9 +261,10 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
       ) : (
         <>
           <div className="card-title">
-            <code>{number(idx)}</code>
+            {!distant && <code>{number(idx)}</code>}
             <h3 title={data.topic}>{data.topic}</h3>
-            {data.external?.conversationId &&
+            {!distant &&
+              data.external?.conversationId &&
               ['chatgpt', 'codex'].includes(data.external.provider) && (
                 <small
                   className="origin-mark"
@@ -313,49 +296,53 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
               <Ellipsis size={17} />
             </button>
           </div>
-          <p>
-            {data.brief ||
-              msgs
-                ?.at(-1)
-                ?.content.replace(/[\n#*>`]/g, ' ')
-                .trim()
-                .slice(0, 120) ||
-              (data.catalog?.missing
-                ? '未在当前 Codex 列表中找到'
-                : data.catalog?.pending
-                  ? overlay
-                    ? '双击在 Codex 打开'
-                    : '双击查看 Codex 原会话'
-                  : data.external?.provider === 'chatgpt' && data.external.conversationId
-                    ? 'ChatGPT 会话链接 · 未载入原文'
-                    : '双击进入对话，或先查看继承的内容。')}
-          </p>
-          <div className="card-foot">
-            {many && (
-              <em className="owner-label" title={title}>
-                {title}
-              </em>
-            )}
-            <span>
-              <MessagesSquare size={13} />
-              {data.catalog?.pending
-                ? data.catalog.updatedAt
-                  ? new Date(data.catalog.updatedAt * 1000).toLocaleDateString('zh-CN')
-                  : '未打开'
-                : (msgs?.length || 0) + ' 条消息'}
-            </span>
-            <span>
-              <Layers2 size={13} />
-              {data.localOnly ? (
-                '仅本会话'
-              ) : (
-                <>
-                  {inputs}
-                  <span className="source-count-label">个直接来源</span>
-                </>
-              )}
-            </span>
-          </div>
+          {!distant && (
+            <>
+              <p>
+                {data.brief ||
+                  msgs
+                    ?.at(-1)
+                    ?.content.replace(/[\n#*>`]/g, ' ')
+                    .trim()
+                    .slice(0, 120) ||
+                  (data.catalog?.missing
+                    ? '未在当前 Codex 列表中找到'
+                    : data.catalog?.pending
+                      ? overlay
+                        ? '双击在 Codex 打开'
+                        : '双击查看 Codex 原会话'
+                      : data.external?.provider === 'chatgpt' && data.external.conversationId
+                        ? 'ChatGPT 会话链接 · 未载入原文'
+                        : '双击进入对话，或先查看继承的内容。')}
+              </p>
+              <div className="card-foot">
+                {many && (
+                  <em className="owner-label" title={title}>
+                    {title}
+                  </em>
+                )}
+                <span>
+                  <MessagesSquare size={13} />
+                  {data.catalog?.pending
+                    ? data.catalog.updatedAt
+                      ? new Date(data.catalog.updatedAt * 1000).toLocaleDateString('zh-CN')
+                      : '未打开'
+                    : (msgs?.length || 0) + ' 条消息'}
+                </span>
+                <span>
+                  <Layers2 size={13} />
+                  {data.localOnly ? (
+                    '仅本会话'
+                  ) : (
+                    <>
+                      {inputs}
+                      <span className="source-count-label">个直接来源</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            </>
+          )}
           <Handle
             type="target"
             position={Position.Left}
@@ -387,7 +374,7 @@ const Card = memo(function Card({ id, data }: NodeProps<ChatNode>) {
       </Handle>
     </article>
   )
-})
+}
 function Wire(props: EdgeProps<TopicEdge>) {
   const style = skin((s) => s.style)
   // Across project rows use the gap between rows, leaving the ordinary
@@ -547,6 +534,37 @@ function getCamera(key: string) {
   }
 }
 
+// Keep the live percentage in a small leaf. Panning shouldn't re-render the
+// graph, and changing an inherited variable on every pinch invalidates the
+// styles of every port, even on cards thousands of pixels away.
+function ZoomLevel({ box }: { box: React.RefObject<HTMLDivElement | null> }) {
+  const zoom = useStore((s) => s.transform[2])
+  const rf = useReactFlow()
+  const hit = Math.min(80, Math.max(24, 30 / zoom))
+  const previous = useRef(0)
+  useLayoutEffect(() => {
+    const write = () => {
+      previous.current = hit
+      box.current?.style.setProperty('--hit', hit.toFixed(2) + 'px')
+    }
+    if (!box.current) {
+      const frame = requestAnimationFrame(write)
+      return () => cancelAnimationFrame(frame)
+    }
+    if (Math.abs(previous.current - hit) > hit * 0.16) return write()
+    const timer = window.setTimeout(write, 95)
+    return () => window.clearTimeout(timer)
+  }, [box, hit])
+  return (
+    <button
+      className="percent"
+      title="还原到 100%"
+      onClick={() => rf.zoomTo(1, { duration: motionTime(140) })}
+    >
+      {Math.round(zoom * 100)}%
+    </button>
+  )
+}
 function MapSurface() {
   const savedNodes = useFlowStore((s) => s.nodes)
   const allEdges = useFlowStore((s) => s.edges)
@@ -565,6 +583,9 @@ function MapSurface() {
         : visibleGraph(allNodes, allEdges, folds),
     [allNodes, allEdges, folds, focusId, direction],
   )
+  // Limit mounted nodes on large boards, retaining the complete graph
+  // for layout, context and navigation to an off-screen conversation.
+  const dense = codexView && nodes.length > 90
   const crossCount = edges.filter((e) => e.data?.cross).length
   const edgeFocus = view((s) => s.edgeFocus)
   const originals = useMemo(() => new globalThis.Map(allEdges.map((e) => [e.id, e])), [allEdges])
@@ -583,6 +604,23 @@ function MapSurface() {
   const opened = nodes.some((n) => n.id === selected) ? selected : ''
   const project = dbState((s) => s.id)
   const cameraKey = 'xutu.camera.all.v2'
+  const dirtyCamera = useRef(false)
+  useEffect(() => {
+    window.addEventListener('pagehide', saveCamera)
+    return () => {
+      window.removeEventListener('pagehide', saveCamera)
+      saveCamera()
+    }
+  }, [])
+  function saveCamera() {
+    if (!dirtyCamera.current) return
+    dirtyCamera.current = false
+    try {
+      sessionStorage.setItem(cameraKey, JSON.stringify(cameras.get(cameraKey)))
+    } catch {
+      /* memory only */
+    }
+  }
   const [initial] = useState(() => (focusId ? focusCamera.current : getCamera(cameraKey)))
   const [splitGroup, markSplit] = useState(() => see().splitFocus)
   const initialized = useRef(false)
@@ -615,7 +653,7 @@ function MapSurface() {
   const fit = view((s) => s.fit)
   const priorFit = useRef(fit)
   const [mini, setMini] = useState(false)
-  const { zoom } = useViewport()
+  const detail = useStore((s) => (s.transform[2] < labelZoom ? 0 : s.transform[2] < 0.78 ? 1 : 2))
   const rf = useReactFlow<ChatNode, TopicEdge>()
   const ready = useNodesInitialized()
   // Codex can resize while showing the canvas, or while the user is
@@ -939,7 +977,7 @@ function MapSurface() {
       .sort((a, b) => distance(a) - distance(b))
     return [root.id, ...nearby.slice(0, 4).map((n) => n.id)]
   }
-  function remember(v: Viewport) {
+  function remember(v: Viewport, settled = true) {
     if (
       !measure.current ||
       see().active ||
@@ -953,17 +991,16 @@ function MapSurface() {
     }
     const saved = codexView ? { ...v, ...area.current } : v
     cameras.set(cameraKey, saved)
-    try {
-      sessionStorage.setItem(cameraKey, JSON.stringify(saved))
-    } catch {
-      /* memory only */
-    }
+    // In-memory coordinates are live even when a conversation opens mid-pan.
+    // Write to synchronous session storage only after the gesture settles.
+    dirtyCamera.current = true
+    if (settled) saveCamera()
   }
   function locate() {
     const n = nodes.find((n) => n.id === active)
     if (n)
       rf.setCenter(n.position.x + 130, n.position.y + 74, {
-        zoom: Math.max(zoom, 0.85),
+        zoom: Math.max(rf.getZoom(), 0.85),
         duration: motionTime(200),
       })
   }
@@ -1001,12 +1038,13 @@ function MapSurface() {
     <div
       className={
         'mapBox' +
-        (zoom < 0.78 ? ' overview' : '') +
+        (detail < 2 ? ' overview' : '') +
+        (codexView && !detail ? ' distant' : '') +
+        (dense ? ' dense' : '') +
         (drag ? ' linking' : '') +
         (moving ? ' splicing' : '') +
         (folded ? ' folded' : '')
       }
-      style={{ '--hit': Math.min(80, Math.max(24, 30 / zoom)) + 'px' } as React.CSSProperties}
       ref={box}
       onPointerDownCapture={() => {
         origin.current = null
@@ -1052,6 +1090,7 @@ function MapSurface() {
           insertion.events.onNodeDragStart?.(event, node, group)
         }}
         nodes={display}
+        onlyRenderVisibleElements={dense}
         edges={arcs}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -1181,7 +1220,7 @@ function MapSurface() {
           }
         }}
         defaultViewport={initial}
-        onMove={(_, v) => remember(v)}
+        onMove={(_, v) => remember(v, false)}
         onMoveEnd={(_, v) => remember(v)}
         minZoom={0.06}
         maxZoom={2.4}
@@ -1211,7 +1250,7 @@ function MapSurface() {
           />
         )}
       </ReactFlow>
-      {zoom < 0.26 && projects.length > 1 && !focusId && !drag && !moving && !choosing && (
+      {!detail && projects.length > 1 && !focusId && !drag && !moving && !choosing && (
         <ProjectLabels nodes={shiftNodes(allNodes, delta)} folds={folds} current={project} />
       )}
       {focusId && !drag && !moving && (
@@ -1298,13 +1337,7 @@ function MapSurface() {
         <button title="缩小" onClick={() => rf.zoomOut({ duration: motionTime(140) })}>
           <Minus />
         </button>
-        <button
-          className="percent"
-          title="还原到 100%"
-          onClick={() => rf.zoomTo(1, { duration: motionTime(140) })}
-        >
-          {Math.round(zoom * 100)}%
-        </button>
+        <ZoomLevel box={box} />
         <button title="放大" onClick={() => rf.zoomIn({ duration: motionTime(140) })}>
           <Plus />
         </button>

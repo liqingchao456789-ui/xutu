@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { motion } from '../codexMotion'
 import { view } from '../view'
 import { appearance } from './store'
-import { themes, mediaKind, type Theme } from './settings'
-import { createScene } from './scene'
+import { mediaKind, type Theme } from './settings'
+import './ambient.css'
+import { Vista, Atmosphere } from './Vista'
+import { createScene, type Surface } from './scene'
 
 type Bind = { pause: (stopped: boolean) => void; dispose: () => void }
 function localMedia(host: HTMLDivElement, blob: Blob): Bind {
@@ -16,7 +18,7 @@ function localMedia(host: HTMLDivElement, blob: Blob): Bind {
   function failed() {
     if (disposed) return
     host.classList.add('media-error')
-    appearance.setState({ message: '无法播放这个本机背景，请更换文件或恢复原图。' })
+    appearance.setState({ message: '无法播放这个本机背景，请更换文件或恢复默认背景。' })
   }
   function pause(value: boolean) {
     stopped = value
@@ -79,47 +81,38 @@ function localMedia(host: HTMLDivElement, blob: Blob): Bind {
   }
 }
 
-// Observe the pane without intercepting React Flow gestures. Only a completed
-// click on empty space can launch an effect. Drags, wheel zoom and panning
-// temporarily suspend the renderer without mutating any graph state.
-function bind(canvas: HTMLCanvasElement, media: Bind | undefined, theme: Theme) {
+// The wallpaper keeps its phase through a pan. Only the local pointer
+// feedback yields to dragging or wheel input. Never capture a graph gesture.
+function bind(canvas: HTMLCanvasElement, media: Bind | undefined, theme: Theme, mode: Surface) {
   const pane = canvas.closest<HTMLElement>('.mapBox')!
-  const ctx = canvas.getContext('2d', { alpha: true })
-  const scene = ctx ? createScene(canvas, ctx) : undefined
+  const scene = createScene(canvas, theme, mode)
   const controls = new AbortController()
   const listeners = { capture: true, passive: true, signal: controls.signal }
+  let paused: boolean | undefined
   let busy = false,
     scrolling = 0,
     stopped = false,
     enabled = false,
+    strength = 0,
     follow = false,
     hidden = document.hidden
   let press: { x: number; y: number; id: number; empty: boolean } | undefined
-  let hover: HTMLElement | null = null
   const parent = canvas.parentElement!
   function sync() {
-    const silent = busy || !!scrolling || hidden || stopped
-    scene?.silence(silent)
-    media?.pause(silent || !enabled)
-    parent.toggleAttribute('data-paused', silent || !enabled)
-    parent.toggleAttribute('data-pointer', follow && enabled && !silent)
+    const silent = hidden || stopped || !enabled
+    const tracking = follow && !silent && !busy && !scrolling
+    scene?.update(strength, !tracking)
+    if (media && silent !== paused) media.pause(silent)
+    paused = silent
+    parent.toggleAttribute('data-paused', silent)
+    parent.toggleAttribute('data-pointer', tracking)
   }
-  scene?.setSkin(media ? 4 : themes.indexOf(theme))
   function clear() {
-    hover = null
-    parent.removeAttribute('data-quiet')
     scene?.leave()
   }
   function inside(e: PointerEvent) {
     const el = e.target
     return el instanceof Element && pane.contains(el) && el.classList.contains('react-flow__pane')
-  }
-  function point(e: PointerEvent): [number, number] {
-    const rect = canvas.getBoundingClientRect()
-    return [
-      ((e.clientX - rect.left) * 1200) / Math.max(1, rect.width),
-      ((e.clientY - rect.top) * 868) / Math.max(1, rect.height),
-    ]
   }
   function move(e: PointerEvent) {
     if (!enabled || hidden || stopped) return
@@ -132,22 +125,10 @@ function bind(canvas: HTMLCanvasElement, media: Bind | undefined, theme: Theme) 
       return
     }
     if (busy || scrolling || e.buttons || !follow) return
-    const card =
-      e.target instanceof Element ? e.target.closest<HTMLElement>('.card[data-card]') : null
-    if (card && pane.contains(card)) {
-      if (hover !== card) {
-        scene?.leave()
-        hover = card
-        parent.setAttribute('data-quiet', '')
-      }
-      const r = card.getBoundingClientRect()
-      card.style.setProperty('--glow-x', ((e.clientX - r.left) * 100) / Math.max(1, r.width) + '%')
-      card.style.setProperty('--glow-y', ((e.clientY - r.top) * 100) / Math.max(1, r.height) + '%')
-      return
-    }
-    if (hover) clear()
-    if (inside(e)) scene?.move(...point(e))
-    else scene?.leave()
+    // Events are accepted only on the pane itself. offsetX/Y are already
+    // viewport pixels, with no layout reads or card style mutation needed.
+    if (inside(e)) scene?.move(e.offsetX, e.offsetY)
+    else clear()
   }
   function down(e: PointerEvent) {
     if (press) {
@@ -169,9 +150,7 @@ function bind(canvas: HTMLCanvasElement, media: Bind | undefined, theme: Theme) 
       !scrolling &&
       Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4
     ) {
-      const p = point(e)
-      scene?.move(...p)
-      scene?.tap(...p)
+      scene?.move(e.offsetX, e.offsetY, true)
       if (e.pointerType === 'touch') scene?.leave()
     }
     press = undefined
@@ -215,12 +194,11 @@ function bind(canvas: HTMLCanvasElement, media: Bind | undefined, theme: Theme) 
   document.addEventListener('visibilitychange', visibility, listeners)
   return {
     update(power: number, pointer: boolean, blocked: boolean) {
+      strength = power
       enabled = power > 0
       follow = pointer
       stopped = blocked
       if (!follow || !enabled || blocked) clear()
-      scene?.setPower(power)
-      scene?.setFollow(pointer)
       sync()
     },
     dispose() {
@@ -245,35 +223,40 @@ export function Backdrop({ theme }: { theme: Theme }) {
   const pointer = settings.pointer
   // The media remains mounted during a change of palette, including a system switch.
   const scene = media ? 'pine' : theme
+  const mode = media ? 'custom' : settings.backdrop
   useLayoutEffect(() => {
     const engine = bind(
       canvas.current!,
       media ? localMedia(host.current!, media) : undefined,
       scene,
+      mode,
     )
     renderer.current = engine
     return () => {
       engine.dispose()
       renderer.current = null
     }
-  }, [scene, media])
+  }, [scene, media, mode])
   useLayoutEffect(() => {
     renderer.current?.update(level, pointer, blocked)
-  }, [level, pointer, blocked, scene, media])
-  useEffect(() => {
+  }, [level, pointer, blocked, scene, media, mode])
+  useLayoutEffect(() => {
     const host = layer.current
     if (!host || media || reduced || !level || !host.animate) return
-    const a = host.animate([{ opacity: 0.2 }, {}], {
-      duration: 330,
+    const a = host.animate([{ opacity: (0.82 * settings.opacity) / 100 }, {}], {
+      duration: 220,
       easing: 'ease-out',
     })
     return () => a.cancel()
-  }, [theme, media, reduced, !!level])
+  }, [theme, media, mode, reduced, !!level])
   return (
     <div
       ref={layer}
       className="scene"
       aria-hidden="true"
+      data-backdrop={mode}
+      data-power={level}
+      data-haze={!!settings.blur || undefined}
       data-custom={media ? 'true' : undefined}
       style={
         {
@@ -283,7 +266,12 @@ export function Backdrop({ theme }: { theme: Theme }) {
         } as CSSProperties
       }
     >
-      <div ref={host} className="scene-art" />
+      <div ref={host} className="scene-art">
+        {!media && settings.backdrop === 'vista' && <Vista theme={theme} />}
+        {!media && settings.backdrop !== 'dots' && (
+          <Atmosphere theme={theme} original={settings.backdrop === 'original'} />
+        )}
+      </div>
       <canvas ref={canvas} className="scene-light" />
     </div>
   )

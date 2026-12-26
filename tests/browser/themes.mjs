@@ -85,6 +85,12 @@ try {
     window.bridgeCalls = []
     window.chrome.webview = { postMessage: (s) => window.bridgeCalls.push(s) }
     window.renderCount = 0
+    window.cameraWrites = 0
+    const store = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage && key.startsWith('xutu.camera.')) window.cameraWrites++
+      return store.call(this, key, value)
+    }
     const clear = CanvasRenderingContext2D.prototype.clearRect
     CanvasRenderingContext2D.prototype.clearRect = function (...args) {
       if (this.canvas.classList.contains('scene-light')) window.renderCount++
@@ -115,9 +121,27 @@ try {
     await wait(215)
     assert.equal(await count(), n)
   }
+  const ambient = () =>
+    el('.scene-art').evaluate((e) =>
+      e
+        .getAnimations({ subtree: true })
+        .filter((a) => a.playState === 'running')
+        .map((a) => a.currentTime),
+    )
   const resume = async () => {
-    const start = await count()
-    await page.waitForFunction((n) => window.renderCount > n + 2, start)
+    // Ambient motion runs on composited layers, without JS drawing frames.
+    await page.waitForFunction(() =>
+      document
+        .querySelector('.scene-art')
+        ?.getAnimations({ subtree: true })
+        .some((a) => a.playState === 'running'),
+    )
+    const before = await ambient()
+    await wait(85)
+    assert(
+      (await ambient()).some((t, i) => t > before[i]),
+      'at least one layer must actually advance',
+    )
   }
   const enter = async () => {
     await page.waitForFunction(
@@ -143,7 +167,11 @@ try {
   const baseline = await camera()
   const pos = await el('.mapBox').boundingBox()
   const move = (x, y) => page.mouse.move(pos.x + pos.width * x, pos.y + pos.height * y)
+  await el('.scene[data-backdrop="vista"] .vista-art[data-paint="pine"]').waitFor()
+  await stopCheck()
+  const n = await count()
   await move(0.72, 0.84)
+  await page.waitForFunction((n) => window.renderCount > n + 2, n)
   await shot('pine')
   await page.emulateMedia({ colorScheme: 'dark' })
   await theme('night')
@@ -153,6 +181,27 @@ try {
   await trigger.click()
   assert.equal(await toggle('跟随系统').getAttribute('aria-checked'), 'true')
   await shot('settings')
+  await role('点阵').click()
+  await el('.scene[data-backdrop="dots"]').waitFor()
+  assert.equal(await el('.scene .vista-art,.scene .air').count(), 0)
+  await page.keyboard.press('Escape')
+  await shot('dots')
+  await trigger.click()
+  await role('原画').click()
+  assert.match(
+    await el('.scene-art').evaluate((e) => getComputedStyle(e).backgroundImage),
+    /night\.png/,
+  )
+  await page.keyboard.press('Escape')
+  assert.equal(await camera(), baseline)
+  await page.reload()
+  await enter()
+  await el('.scene[data-backdrop="original"]').waitFor()
+  await trigger.click()
+  await role('轻景').click()
+  await el('.scene .vista-art[data-paint="night"]').waitFor()
+  console.log('PASS new scene, dots, original art, persistence, no idle redraw, active pointer')
+
   await role('折光').click()
   await theme('prism')
   assert.equal(await toggle('跟随系统').getAttribute('aria-checked'), 'false')
@@ -181,10 +230,12 @@ try {
 
   await el('.look-levels button').first().click()
   await stopCheck()
+  assert.deepEqual(await ambient(), [])
   await el('.look-levels button').nth(2).click()
   await resume()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await stopCheck()
+  assert.deepEqual(await ambient(), [])
   assert.equal(await toggle('减少动效').isEnabled(), false)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await resume()
@@ -192,16 +243,27 @@ try {
   await theme('pine')
   await page.keyboard.press('Escape')
   await move(0.83, 0.8)
+  const beforePan = await camera()
+  const beforeWrites = await page.evaluate(() => window.cameraWrites)
   await page.mouse.down()
-  await move(0.85, 0.77)
+  await page.mouse.move(pos.x + pos.width * 0.85, pos.y + pos.height * 0.77, { steps: 12 })
   await stopCheck()
+  assert.notEqual(await camera(), beforePan)
+  assert.equal(await page.evaluate(() => window.cameraWrites), beforeWrites)
+  assert.equal(await el('.scene[data-pointer]').count(), 0)
+  await resume()
   await page.mouse.up()
+  await page.waitForFunction((n) => window.cameraWrites > n, beforeWrites)
+  assert.equal(await page.evaluate(() => window.cameraWrites), beforeWrites + 1)
   await resume()
   console.log('PASS animation levels, pointer independently off, panning, system reduced motion')
   const current = el('[data-codex-current]')
   await current.dblclick()
   const visit = await el('button.native-back').getAttribute('data-visit')
-  assert.equal(await page.evaluate(() => window.bridgeCalls.at(-1)), 'open:' + visit + ':' + threads[1].id)
+  assert.equal(
+    await page.evaluate(() => window.bridgeCalls.at(-1)),
+    'open:' + visit + ':' + threads[1].id,
+  )
   assert.equal(await el('.drawer').count(), 0)
   await role('画布内聊').click()
   await el('.drawer').waitFor()
@@ -236,7 +298,13 @@ try {
   await trigger.click()
   assert.equal(await el('.look-slider input').last().inputValue(), '2')
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('pine.png')), false)
+  await role('点阵').click()
+  await el('.scene[data-backdrop="dots"]').waitFor()
+  assert.equal(await el('.scene-art img').count(), 0)
+  await toggle('使用本机图片').click()
+  await el('.scene-art img').waitFor()
   await page.getByTitle('恢复默认背景').click()
+  await el('.scene .vista-art[data-paint="night"]').waitFor()
   assert.equal(await el('.scene-art img').count(), 0)
   await toggle('使用本机图片').click()
   await el('.scene-art img').waitFor()

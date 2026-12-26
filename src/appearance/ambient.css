@@ -1,0 +1,345 @@
+/* The foreground is a separate interaction surface. Keep persistent motion
+   in a handful of bounded compositor layers independent of mouse events. */
+.look-art .vista-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+header .look-panel .look-scenes button {
+  min-width: 46px;
+}
+.scene[data-backdrop='dots'] .scene-art,
+.look-art[data-backdrop='dots'] {
+  background-color: var(--plane);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--edge) 33%, transparent) 0.91px,
+    transparent 1.1px
+  );
+  background-size: 22px 22px;
+  background-position: 0 0;
+}
+.look-art[data-backdrop='dots'] {
+  background-size: 11px 11px;
+}
+.art-night[data-backdrop='dots'] {
+  --plane: #10223c;
+  --edge: #adcaec;
+}
+.art-pine[data-backdrop='dots'] {
+  --plane: #edf3f0;
+  --edge: #506e64;
+}
+.art-prism[data-backdrop='dots'] {
+  --plane: #e6effc;
+  --edge: #30518d;
+}
+.art-paper[data-backdrop='dots'] {
+  --plane: #fffaf1;
+  --edge: #383424;
+}
+.scene {
+  --travel: 28s;
+  --cycle: 7s;
+  --soft: 0.58;
+}
+.scene[data-power='2'] {
+  --travel: 21s;
+  --cycle: 5s;
+  --soft: 0.8;
+}
+.scene[data-power='3'] {
+  --travel: 15s;
+  --cycle: 3.5s;
+  --soft: 1;
+}
+.scene-art .air {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+.air i {
+  display: block;
+  position: absolute;
+}
+.air .mist {
+  width: 42%;
+  height: 8%;
+  top: 62%;
+  left: -6%;
+  background: radial-gradient(ellipse, #ffffef9d, transparent 71%);
+  animation: mist-glide var(--travel) ease-in-out -8s infinite alternate;
+}
+.air[data-air='night'] .mist {
+  background: radial-gradient(ellipse, #9ecde735, transparent 69%);
+}
+.air .mist.back {
+  top: 69%;
+  left: 54%;
+  width: 58%;
+  animation-duration: calc(var(--travel) * 1.32);
+  animation-direction: alternate-reverse;
+}
+@keyframes mist-glide {
+  from {
+    transform: translate3d(-12%, 0, 0);
+    opacity: 0.27;
+  }
+  to {
+    transform: translate3d(16%, -9%, 0);
+    opacity: var(--soft);
+  }
+}
+.air .waterlight {
+  width: 36px;
+  height: 1.35px;
+  left: 82%;
+  top: 83%;
+  color: #ffffef;
+  box-shadow:
+    -8px -13px,
+    2px 8px,
+    -38px 15px,
+    10px 18px,
+    -12px 37px,
+    -39px 48px,
+    15px 63px;
+  background: currentColor;
+  animation: glints calc(var(--cycle) * 0.59) ease-in-out -1s alternate infinite;
+}
+.air .waterlight.back {
+  top: 83.6%;
+  left: 80.5%;
+  width: 21px;
+  animation-duration: calc(var(--cycle) * 0.37);
+  animation-delay: -0.43s;
+  animation-direction: alternate-reverse;
+}
+@keyframes glints {
+  0% {
+    transform: translate3d(-10%, 0, 0) scaleX(0.32);
+    opacity: 0.06;
+  }
+  72% {
+    opacity: var(--soft);
+  }
+  100% {
+    transform: translate3d(23%, 3px, 0) scaleX(1.08);
+    opacity: 0.24;
+  }
+}
+.air .starlight {
+  top: 17%;
+  left: 22%;
+  width: 2px;
+  height: 2px;
+  background: #e8fbff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 8px 2px #96cbee80,
+    61px 52px 0 -0.25px #e5f1ff,
+    97px -21px 0 -0.45px #d4ffff,
+    -82px -34px 0 -0.26px #fff;
+  animation: twinkle var(--cycle) ease-in-out -2.2s alternate infinite;
+}
+.air .starlight.back {
+  left: 71%;
+  top: 33%;
+  animation-duration: calc(var(--cycle) * 0.73);
+  animation-delay: -0.58s;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.16;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+.air .meteor {
+  top: 14%;
+  left: 66%;
+  width: 80px;
+  height: 1px;
+  background: linear-gradient(90deg, #dff6ff, transparent);
+  opacity: 0;
+  animation: passage var(--travel) linear -1s infinite;
+}
+@keyframes passage {
+  0%,
+  70% {
+    transform: rotate(-30deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.75;
+  }
+  75%,
+  100% {
+    transform: translate3d(-236px, 136px, 0) rotate(-30deg);
+    opacity: 0;
+  }
+}
+.air .leaf {
+  left: 6%;
+  top: 44%;
+  height: 5px;
+  width: 10px;
+  background: #568b67;
+  border-radius: 100% 4% 90% 5%;
+  opacity: 0;
+  animation: float-leaf var(--travel) ease-in-out -12s infinite;
+}
+.air .leaf.back {
+  top: 38%;
+  left: 74%;
+  animation-delay: -2s;
+  background: #cc8b48;
+  animation-duration: calc(var(--travel) * 0.86);
+}
+@keyframes float-leaf {
+  0%,
+  55% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0) rotate(25deg);
+  }
+  63% {
+    opacity: var(--soft);
+    transform: translate3d(40px, 36px, 0) rotate(-40deg);
+  }
+  73% {
+    transform: translate3d(26px, 84px, 0) rotate(60deg) scaleY(0.5);
+  }
+  84% {
+    opacity: 0.42;
+    transform: translate3d(105px, 106px, 0) rotate(-20deg);
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translate3d(88px, 148px, 0) rotate(95deg);
+  }
+}
+.air .skiff {
+  position: absolute;
+  font-size: clamp(12px, min(2.6cqw, 3.6cqh), 38px);
+  left: 72%;
+  top: 87.5%;
+  width: 1.15em;
+  height: 1.3em;
+  animation: sail calc(var(--travel) * 1.9) ease-in-out -9s alternate infinite;
+}
+.air .hull {
+  inset: auto 0 0;
+  height: 0.16em;
+  background: #354848;
+  clip-path: polygon(0 15%, 92% 2%, 100% 0, 86% 88%, 19% 100%);
+}
+.air .sail {
+  bottom: 0.15em;
+  right: 0.55em;
+  width: 0.47em;
+  height: 1.11em;
+  clip-path: polygon(94% 0, 100% 100%, 0 94%, 34% 59%);
+  background: linear-gradient(117deg, #c4563a, #e18359);
+}
+.air .second-sail {
+  bottom: 0.15em;
+  left: 0.66em;
+  height: 0.86em;
+  width: 0.35em;
+  clip-path: polygon(0 0, 100% 84%, 0 98%);
+  background: #ffffed;
+}
+.air .wake {
+  height: 0.06em;
+  width: 0.92em;
+  left: 0.1em;
+  bottom: -0.065em;
+  background: #26464d77;
+  box-shadow:
+    -0.7em 0 #fffdebdd,
+    -1.48em 0.1em #fffdeb77,
+    0.13em 0.12em #3c615557,
+    -0.07em 0.21em #bf715181;
+  animation: glints calc(var(--cycle) * 0.42) linear infinite alternate;
+}
+.air[data-air='night'] .sail {
+  background: linear-gradient(#d5e8f6, #ffc883);
+}
+.air[data-air='night'] .second-sail {
+  background: #8dbac9;
+}
+.air[data-air='night'] .hull {
+  background: #101d2b;
+}
+@keyframes sail {
+  0% {
+    transform: translate3d(-2.5cqw, -1px, 0);
+  }
+  40% {
+    transform: translate3d(1.2cqw, 1px, 0);
+  }
+  100% {
+    transform: translate3d(6cqw, -2px, 0);
+  }
+}
+.air .drift {
+  left: 8%;
+  top: 17%;
+  width: 8px;
+  height: 13px;
+  border-radius: 2px;
+  background: #df815a;
+  animation: paper-float calc(var(--travel) * 0.45) ease-in-out alternate infinite;
+}
+.air .drift:nth-child(2) {
+  left: 88%;
+  top: 72%;
+  background: #638dce;
+  animation-delay: -6s;
+}
+.air .drift:nth-child(3) {
+  left: 81%;
+  top: 21%;
+  background: #ddb827;
+  animation-delay: -10s;
+}
+@keyframes paper-float {
+  from {
+    transform: translate3d(0, 0, 0) rotate(-36deg);
+    opacity: 0.52;
+  }
+  to {
+    transform: translate3d(28px, 42px, 0) rotate(35deg);
+    opacity: var(--soft);
+  }
+}
+.air[data-air='prism'] .drift {
+  width: 21%;
+  height: 12%;
+  background: radial-gradient(ellipse, #ffffffc2, transparent 70%);
+  animation-name: mist-glide;
+}
+.scene[data-power='0'] .air i,
+.scene[data-power='0'] .skiff {
+  animation: none;
+}
+.scene[data-power='0'] .air .mist,
+.scene[data-power='0'] .air .waterlight,
+.scene[data-power='0'] .air .starlight {
+  opacity: 0.35;
+}
+.scene[data-paused] .air i,
+.scene[data-paused] .skiff {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene .air i,
+  .scene .air .skiff {
+    animation: none;
+  }
+  .scene .scene-light {
+    transition: none;
+  }
+}

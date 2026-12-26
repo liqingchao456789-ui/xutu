@@ -17,7 +17,8 @@ import {
 import { view, show } from '../view'
 import { motion, setReduceMotion } from '../codexMotion'
 import { layouts, skin, type Layout } from '../layout'
-import { labels, levels, themes } from './settings'
+import { Vista } from './Vista'
+import { backgrounds, labels, levels, themes, type BackdropStyle } from './settings'
 import { activeTheme, appearance, configure, selectTheme, replaceBackground } from './store'
 const icons = { pine: Trees, night: MoonStar, prism: Orbit, paper: Sparkles }
 
@@ -163,7 +164,9 @@ export function ThemeMenu() {
                   title={'固定使用' + labels[k]}
                   onClick={() => selectTheme(k)}
                 >
-                  <i className={'look-art art-' + k} />
+                  <i aria-hidden="true" className={'look-art art-' + k} data-backdrop={p.backdrop}>
+                    {p.backdrop === 'vista' && <Vista theme={k} preview />}
+                  </i>
                   <span>
                     <Picture size={14} />
                     {labels[k]}
@@ -189,6 +192,23 @@ export function ThemeMenu() {
             ))}
           </div>
           <hr />
+          <div className="look-row">
+            <b>画布底图</b>
+            <div className="look-scenes" role="group" aria-label="画布底图">
+              {(Object.keys(backgrounds) as BackdropStyle[]).map((choice) => (
+                <button
+                  key={choice}
+                  aria-pressed={!!theme && !hasCustom && p.backdrop === choice}
+                  onClick={() => {
+                    if (!theme) selectTheme('system')
+                    configure({ backdrop: choice, custom: false })
+                  }}
+                >
+                  {backgrounds[choice]}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="look-row">
             <b>背景动效</b>
             <div className="look-levels" role="group" aria-label="背景动效">
@@ -224,10 +244,10 @@ export function ThemeMenu() {
               type="button"
               title="恢复默认背景"
               className="look-restore"
-              onClick={() => configure({ opacity: 100, blur: 0, custom: false })}
+              onClick={() => configure({ opacity: 100, blur: 0, custom: false, backdrop: 'vista' })}
             >
               <RotateCcw />
-              恢复原图
+              恢复默认
             </button>
           </div>
           <input

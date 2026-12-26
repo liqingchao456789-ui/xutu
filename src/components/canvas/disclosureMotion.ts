@@ -14,16 +14,21 @@ function watchWires(box: HTMLElement, signal: AbortSignal) {
   const running: Animation[] = []
   const bounds = box.getBoundingClientRect()
   const observer = new MutationObserver((records) => {
+    const visible: Element[] = []
     for (const record of records)
       for (const el of record.addedNodes) {
-        if (!(el instanceof Element) || running.length >= limit * 2) continue
+        if (!(el instanceof Element) || running.length + visible.length >= limit * 2) continue
         const path = el.matches('.react-flow__edge-path')
           ? el
           : el.querySelector('.react-flow__edge-path')
         if (!path || !onScreen(path.getBoundingClientRect(), bounds)) continue
-        const a = play(path, [{ opacity: 0 }, { opacity: 1 }], 120, 86)
-        if (a) running.push(a)
+        visible.push(path)
       }
+    // Starting a fade invalidates style. Measure the whole batch first.
+    for (const path of visible) {
+      const a = play(path, [{ opacity: 0 }, { opacity: 1 }], 120, 86)
+      if (a) running.push(a)
+    }
   })
   observer.observe(container, { childList: true, subtree: true })
   signal.addEventListener('abort', () => {
@@ -169,7 +174,8 @@ function animateCards(
         )
       }
     })
-  if (layer.childElementCount) box.prepend(layer)
+  // Keep the fading cards above the scenery but below live hit targets.
+  if (layer.childElementCount) box.insertBefore(layer, box.querySelector('.react-flow'))
 }
 
 export function watchDisclosure(box: HTMLDivElement) {
@@ -179,6 +185,7 @@ export function watchDisclosure(box: HTMLDivElement) {
   const off = mapFolds.subscribe((next, previous) => {
     stop()
     if (!next.animate || !duration(1) || next.ids === previous.ids) return
+    if (box.classList.contains('dense') && box.classList.contains('distant')) return
     const closing = new Set(next.ids.filter((id) => !previous.ids.includes(id)))
     const opening = new Set(previous.ids.filter((id) => !next.ids.includes(id)))
     if (!opening.size && !closing.size) return

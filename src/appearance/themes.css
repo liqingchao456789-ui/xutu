@@ -11,9 +11,9 @@
 }
 .app[data-theme='pine'] {
   --art: url('/themes/pine.png');
-  --paper: #fcfcf8;
-  --plane: #f1f0dc;
-  --nav: #f8f9f3;
+  --paper: #fbfcfa;
+  --plane: #edf3f0;
+  --nav: #f5f8f5;
   --ink: #1b3932;
   --muted: #465c54;
   --pale: #5a7066;
@@ -25,13 +25,13 @@
   --chip: #21614e;
   --inverse: #fffef6;
   --tint: #e1ede3;
-  --tile: rgba(255, 254, 248, 0.95);
-  --tile-edge: #4f5c3e4a;
+  --tile: #fefffcf7;
+  --tile-edge: #30554437;
   --current: #f5fff6f5;
   --note: #fff2d9fa;
   --note-edge: #a3753d75;
   --pin: #85551f;
-  --root: linear-gradient(95deg, #fcfff5fa 24%, #f9fce5c9), var(--art) 57% 60%/cover;
+  --root: linear-gradient(115deg, #f6fcf8, #eaf4ed);
 }
 .app[data-theme='night'] {
   color-scheme: dark;
@@ -57,7 +57,7 @@
   --note: linear-gradient(115deg, #303248ef, #222d47ef);
   --note-edge: #e8c79994;
   --pin: #ffd095;
-  --root: linear-gradient(93deg, #102537fa, #1a455dad), var(--art) 55% 67%/cover;
+  --root: linear-gradient(115deg, #173049, #163f50);
   --shadow: 0 12px 38px #02091661, 0 1px 6px #030d1d33;
   --lift: inset 0 1px #ffffff09, 0 7px 22px #000b1e40;
   --tile-radius: 15px;
@@ -89,7 +89,7 @@
   --tile-radius: 18px;
   --radius: 11px;
   --lift: inset 0 1px 2px #ffffffcc, 0 2px 4px #26559710, 0 11px 30px -6px #22569936;
-  --root: linear-gradient(110deg, #fffffffa 13%, #ecf6ff8f), var(--art) 50% 80%/cover;
+  --root: linear-gradient(115deg, #f6fbff, #deebff);
 }
 .app[data-theme='paper'] {
   --art: none;
@@ -174,9 +174,13 @@
 .scene-art {
   inset: calc(0px - var(--overscan));
   background: var(--art) center/cover;
+}
+.scene[data-haze] .scene-art {
   filter: blur(var(--haze));
 }
-.scene[data-custom] .scene-art:not(.media-error) {
+.scene[data-custom] .scene-art:not(.media-error),
+.scene[data-backdrop='vista'] .scene-art,
+.look-art[data-backdrop='vista'] {
   background: none;
 }
 .scene-light,
@@ -195,13 +199,10 @@
 .scene-light {
   transition: opacity 190ms ease;
 }
-.scene[data-quiet] .scene-light {
-  opacity: 0.36;
-}
 .scene[data-paused] .scene-light {
-  visibility: hidden;
+  opacity: 0;
 }
-[data-theme='paper'] .scene:not([data-custom]) .scene-art {
+[data-theme='paper'] .scene[data-backdrop='original'] .scene-art {
   background-image:
     linear-gradient(90deg, #7163491b 1px, transparent 1px),
     linear-gradient(#7163491b 1px, transparent 1px);
@@ -227,8 +228,7 @@
 }
 .app[data-theme='pine'] .mapBox .card:is(.project, .memory-card) :is(h2, h3),
 .app[data-theme='pine'] .mapBox .card h3 {
-  font-family: 'Songti SC', STSong, SimSun, serif;
-  font-weight: 700;
+  font-weight: 590;
 }
 .app[data-theme] .mapBox .card.memory-card {
   background: var(--note);
@@ -267,23 +267,12 @@
   color: var(--inverse);
   border-color: var(--accent);
 }
-.scene[data-pointer] ~ .react-flow .card:hover::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    130px circle at var(--glow-x, 50%) var(--glow-y, 50%),
-    color-mix(in srgb, var(--accent) 10%, transparent),
-    transparent 96%
-  );
-}
+
 /* A light/dark keyline keeps edges visible even on a photograph. */
-.app[data-theme] .mapBox .react-flow__edge-path {
+.mapBox:not(.distant) .scene[data-backdrop='original'] ~ .react-flow .react-flow__edge-path {
   filter: drop-shadow(0 0 1.6px var(--wire-halo));
 }
-.scene[data-custom] ~ .react-flow .react-flow__edges {
+.mapBox:not(.distant) .scene[data-custom] ~ .react-flow .react-flow__edge-path {
   filter: drop-shadow(0 1px 1px var(--wire-halo));
 }
 .app[data-theme]
@@ -588,7 +577,7 @@ header .look-panel .old-looks button[aria-pressed='true'] {
   background: var(--tint);
   border-color: var(--accent);
 }
-header .look-panel .look-levels {
+header .look-panel :is(.look-levels, .look-scenes) {
   display: flex;
   gap: 1px;
   padding: 2px;
@@ -596,12 +585,12 @@ header .look-panel .look-levels {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-header .look-panel .look-levels button {
+header .look-panel :is(.look-levels, .look-scenes) button {
   font-size: 12px;
   padding: 4px 9px;
   border-radius: 6px;
 }
-header .look-panel .look-levels [aria-pressed='true'] {
+header .look-panel :is(.look-levels, .look-scenes) [aria-pressed='true'] {
   background: var(--chip);
   color: var(--inverse);
 }
@@ -655,10 +644,67 @@ header .look-panel .look-note {
   }
 }
 @media (max-width: 340px) {
-  header .look-panel .look-levels button {
+  header .look-panel :is(.look-levels, .look-scenes) button {
     padding-inline: 5px;
   }
   header .look-menu .look-panel {
     padding-inline: 10px;
   }
+}
+
+/* At under 26% the project names are shown at screen size by ProjectLabels.
+   Leave a clean silhouette for each conversation. Never remove a real port
+   or change the dimensions of a node while a gesture is in progress. */
+.app .mapBox.distant .react-flow__node .card {
+  transition: none;
+  --lift: 0 0 transparent;
+}
+.app
+  .mapBox.distant
+  .react-flow__node:not(.current, .parent-lit)
+  .card:not([data-codex-current], .project, .memory-card, :hover, :focus-within) {
+  box-shadow: none;
+  border: 3px solid var(--rim);
+  background: var(--paper);
+}
+.app .mapBox.distant .react-flow__node .card.project:not(:hover) {
+  background: var(--tint);
+}
+.app .mapBox.distant .react-flow__node .card.memory-card:not(:hover) {
+  background: var(--note, var(--paper));
+}
+.mapBox.distant .card .card-foot,
+.mapBox.distant .card .card-title > :not(h3, button),
+.mapBox.distant .card p,
+.mapBox.distant .card .react-flow__handle svg {
+  display: none;
+}
+.mapBox.distant .card .card-title {
+  display: flex;
+  border: 0;
+  margin: auto 0;
+  padding: 0;
+}
+.mapBox.distant .card .card-title h3 {
+  font-size: 30px;
+  color: var(--muted);
+  line-height: 1.3;
+  max-height: 78px;
+  overflow: hidden;
+}
+.mapBox.distant .card .card-title button {
+  position: absolute;
+  top: 0;
+  right: 6px;
+}
+.mapBox.distant:not(.linking)
+  .card:not(:hover, :focus-within)
+  :is(.project-top, .react-flow__handle, .card-title button) {
+  opacity: 0;
+}
+.mapBox.distant .card.project h2 {
+  margin: 0;
+}
+.mapBox.distant .react-flow__edge-path {
+  transition: none;
 }
