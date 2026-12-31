@@ -18,7 +18,18 @@ import { view, show } from '../view'
 import { motion, setReduceMotion } from '../codexMotion'
 import { layouts, skin, type Layout } from '../layout'
 import { Vista } from './Vista'
-import { backgrounds, labels, levels, themes, type BackdropStyle } from './settings'
+import { still } from './surface'
+import { maxTravel, maxZoom } from './camera'
+import {
+  backgrounds,
+  defaultFollow,
+  materials,
+  labels,
+  levels,
+  themes,
+  type Material,
+  type BackdropStyle,
+} from './settings'
 import { activeTheme, appearance, configure, selectTheme, replaceBackground } from './store'
 const icons = { pine: Trees, night: MoonStar, prism: Orbit, paper: Sparkles }
 
@@ -94,6 +105,14 @@ export function ThemeMenu() {
   const automatic = dark ? '深色 · 夜航' : '浅色 · 松间'
   const reduced = reduce || system
   const hasCustom = !!media && p.custom && !!theme
+  const canMove = !!theme && !reduced && !!p.strength
+  const limit = p.follow
+    ? '平移最多 ' +
+      Math.round((p.follow * maxTravel) / 100) +
+      ' px · 缩放 ±' +
+      Number((p.follow * maxZoom).toFixed(1)) +
+      '%'
+    : '背景不跟随画布移动'
   return (
     <div className="menu-parent layout-switch look-menu">
       <button
@@ -164,7 +183,21 @@ export function ThemeMenu() {
                   title={'固定使用' + labels[k]}
                   onClick={() => selectTheme(k)}
                 >
-                  <i aria-hidden="true" className={'look-art art-' + k} data-backdrop={p.backdrop}>
+                  <i
+                    aria-hidden="true"
+                    className={'look-art art-' + k}
+                    data-backdrop={p.backdrop}
+                    style={
+                      p.backdrop === 'fluid' || p.backdrop === 'lake'
+                        ? {
+                            backgroundImage:
+                              'url("' +
+                              still(p.backdrop === 'lake' ? 'lake' : p.material, k) +
+                              '")',
+                          }
+                        : undefined
+                    }
+                  >
                     {p.backdrop === 'vista' && <Vista theme={k} preview />}
                   </i>
                   <span>
@@ -198,6 +231,7 @@ export function ThemeMenu() {
               {(Object.keys(backgrounds) as BackdropStyle[]).map((choice) => (
                 <button
                   key={choice}
+                  data-backdrop-choice={choice}
                   aria-pressed={!!theme && !hasCustom && p.backdrop === choice}
                   onClick={() => {
                     if (!theme) selectTheme('system')
@@ -209,6 +243,29 @@ export function ThemeMenu() {
               ))}
             </div>
           </div>
+          {p.backdrop === 'fluid' && !hasCustom && theme && (
+            <div className="look-row">
+              <b>流体质感</b>
+              <div className="look-materials" role="group" aria-label="流体质感">
+                {(Object.keys(materials) as Material[]).map((k) => (
+                  <button
+                    key={k}
+                    data-material-choice={k}
+                    title={k === 'silk' ? '柔光与细纹，轻快回弹' : '颜料回卷，缓慢消散'}
+                    aria-pressed={p.material === k}
+                    onClick={() => configure({ material: k })}
+                  >
+                    <i
+                      aria-hidden="true"
+                      style={{ backgroundImage: 'url("' + still(k, theme) + '")' }}
+                    />
+                    {materials[k]}
+                    {p.material === k && <Check size={13} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="look-row">
             <b>背景动效</b>
             <div className="look-levels" role="group" aria-label="背景动效">
@@ -223,6 +280,23 @@ export function ThemeMenu() {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="look-travel">
+            <label className="look-row look-slider">
+              跟随幅度
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={p.follow}
+                aria-label="跟随幅度"
+                aria-valuetext={limit}
+                disabled={!canMove}
+                onChange={(e) => configure({ follow: +e.currentTarget.value })}
+              />
+              <output>{p.follow}%</output>
+            </label>
+            <small>{canMove ? limit : '开启动效后，背景会跟随画布平移和缩放'}</small>
           </div>
           <Switch
             label="鼠标交互"
@@ -244,7 +318,16 @@ export function ThemeMenu() {
               type="button"
               title="恢复默认背景"
               className="look-restore"
-              onClick={() => configure({ opacity: 100, blur: 0, custom: false, backdrop: 'vista' })}
+              onClick={() =>
+                configure({
+                  opacity: 100,
+                  blur: 0,
+                  custom: false,
+                  backdrop: 'fluid',
+                  material: 'silk',
+                  follow: defaultFollow,
+                })
+              }
             >
               <RotateCcw />
               恢复默认

@@ -8,7 +8,12 @@ type Region = { left: number; top: number; right: number; bottom: number }
 // The landscape is cached separately. This transparent layer wakes only
 // for the pointer, clears its own last footprint, then releases the frame
 // callback. Timestamps, not a frame counter, drive the entire animation.
-export function createScene(canvas: HTMLCanvasElement, theme: Theme, surface: Surface) {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  theme: Theme,
+  surface: Surface,
+  toLocal: (x: number, y: number) => Point,
+) {
   const g = canvas.getContext('2d', { alpha: true })
   if (!g) return
   const ctx = g
@@ -248,7 +253,9 @@ export function createScene(canvas: HTMLCanvasElement, theme: Theme, surface: Su
   function move(x: number, y: number, tap = false) {
     if (paused || !power) return
     const now = performance.now()
-    dest = { x, y }
+    dest = toLocal(x, y)
+    x = dest.x
+    y = dest.y
     if (!inside || !frame) {
       position = { ...dest }
       lastTrail = dest

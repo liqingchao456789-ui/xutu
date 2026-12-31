@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+    <title>叙图 · 流体背景试用</title>
+    <style>
+      * { box-sizing:border-box }
+      :root {
+        --paper:#fcfdfb; --ink:#173a31; --soft:#52665e; --rim:#123c3325;
+        --track:#eef2ef; --accent:#1e6250; --inverse:white;
+        --glass:#fdfef9ea; --canvas:#e5eee9; --pin:#327669;
+      }
+      :root[data-theme="night"]{
+        color-scheme:dark;
+        --paper:#0d192c; --ink:#eaf5ff; --soft:#adc2da; --rim:#bbdaf02b;
+        --track:#192b43; --accent:#8de5da; --inverse:#10253a; --glass:#0c2038e6;
+        --canvas:#0a1a30; --pin:#8de5da;
+      }
+      :root[data-theme="prism"]{--ink:#152d52;--accent:#245bc8;--pin:#406dc4;--track:#e9eefb;--canvas:#e4ecff}
+      :root[data-theme="paper"]{--ink:#35261f;--accent:#773e27;--pin:#88462d;--track:#f6eee2;--canvas:#f7e8ce;--paper:#fffcf3;--glass:#fffaf0eb}
+      body {
+        margin:0; width:100%; height:100vh; height:100dvh; display:flex; flex-direction:column;
+        font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+        -webkit-font-smoothing:antialiased; background:var(--paper); color:var(--ink);
+        overflow:hidden; user-select:none; -webkit-user-select:none
+      }
+      header,footer,.buttons,button,label,.brand,.tools,.options {display:flex;align-items:center;gap:10px}
+      header,footer{justify-content:space-between;padding:13px 26px}
+      header{border-bottom:1px solid var(--rim);display:grid;grid-template-columns:1fr auto 1fr}
+      .options{justify-self:end}
+      .brand {font-size:17px;font-weight:650;white-space:nowrap}
+      .brand svg{color:var(--accent);width:23px}
+      .brand span{font-size:14px;color:var(--soft);font-weight:430;border-left:1px solid var(--rim);padding-left:12px}
+      select,button {font:inherit;color:inherit;background:transparent;cursor:pointer;padding:7px 12px;border:1px solid transparent;border-radius:8px;white-space:nowrap;justify-content:center}
+      select{background-color:var(--paper);border-color:var(--rim);padding:6px 9px}
+      .buttons{gap:2px;background:var(--track);border-radius:10px;padding:3px}
+      button:hover{background:var(--track);color:var(--accent)}
+      .buttons button{padding:6px 17px;font-weight:490}
+      .buttons button[aria-pressed="true"]{background:var(--paper);color:var(--accent);font-weight:620;box-shadow:0 1px 4px #0a242a21}
+      #cards[aria-pressed="true"]{background:var(--accent);color:var(--inverse)}
+      button:focus-visible,select:focus-visible,input:focus-visible,main:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+      button svg{width:17px;height:17px}
+      button[disabled]{opacity:.56;cursor:default}
+      main{position:relative;isolation:isolate;display:flex;flex:1;min-height:0;overflow:hidden;background:var(--canvas);touch-action:none;cursor:grab}
+      main.drag{cursor:grabbing}
+      main section{position:relative;overflow:hidden;flex:1 1 0;min-width:0;min-height:0;pointer-events:none}
+      main section+section{border-left:1px solid var(--glass)}
+      .scene-art,.scene-poster,.scene-surface,.map{position:absolute;inset:0;width:100%;height:100%;background-position:center;background-size:cover}
+      .map{display:none}
+      .show .map{display:block}
+      .card{
+        width:192px; border-radius:12px; border:1px solid var(--rim); background:var(--glass);
+        position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:16px 17px 17px;
+        box-shadow:0 6px 20px #04141a14,0 1px 5px #04141a0d;
+      }
+      .card b,.card small{display:block;font-size:12px;font-weight:450;color:var(--soft)}
+      .card strong{display:block;font-weight:590;font-size:16px;margin:11px 0 19px}
+      .card b{color:var(--accent);font-weight:600}
+      .card.project{margin:-43px 0 0 -125px}
+      .card.session{margin:43px 0 0 125px;border-color:var(--pin)}
+      .map svg{position:absolute;top:50%;left:50%;overflow:visible;color:var(--pin)}
+      .map path{stroke:currentColor;fill:none;stroke-width:2}
+      .map circle{fill:var(--accent);stroke:var(--paper);stroke-width:2}
+      .id{position:absolute;left:24px;top:24px;background:var(--glass);border:1px solid var(--rim);border-radius:9px;padding:8px 14px;box-shadow:0 3px 12px #031f2c08}
+      .id b{font-size:14px;font-weight:600}
+      .id small{color:var(--soft);font-size:12px;margin-left:10px}
+      .pointer{position:absolute;width:17px;height:17px;top:-8px;left:-8px;border:1.5px solid #fff;box-shadow:0 0 0 1px #071f3654;background:#fff1;border-radius:50%;pointer-events:none}
+      footer{min-height:58px;border-top:1px solid var(--rim);font-size:13px;color:var(--soft)}
+      footer p{margin:0;white-space:nowrap}
+      label{gap:12px;white-space:nowrap}
+      output{font-variant-numeric:tabular-nums;color:var(--ink);min-width:39px}
+      input{width:120px;accent-color:var(--accent);cursor:pointer}
+      .tools{gap:4px}
+      .tools button{padding:7px 10px;border-color:var(--rim);color:var(--ink);gap:5px}
+      [hidden]{display:none!important}
+      @media(max-width:950px){header,footer{padding:10px 13px}.buttons button{padding:6px 10px}.brand span{display:none}input{width:90px}.id{top:15px;left:15px}}
+      @media(max-width:780px){
+        header{grid-template-columns:auto 1fr;gap:9px 6px}
+        .brand span{display:inline;font-size:12px;padding-left:8px}.brand{font-size:15px;gap:7px}
+        .buttons{grid-column:1/-1;grid-row:2}.buttons button{flex:1;padding:5px 2px}
+        header,select,button{font-size:13px}.options{gap:5px}.options button{padding-inline:6px;gap:5px}
+        footer{gap:8px;flex-wrap:wrap}footer p{order:3;width:100%;font-size:12px;text-align:center}
+        label{gap:6px}.tools button{padding-inline:7px}input{width:82px}
+      }
+      @media(max-aspect-ratio:4/5){
+        main{flex-direction:column}main section+section{border-left:none;border-top:1px solid var(--glass)}
+        .id{padding:6px 10px;top:12px;left:12px}.show .id small{display:none}.id b{font-size:13px}
+      }
+      @media(max-width:390px){.brand span,.tools svg{display:none}input{width:67px}}
+      @media(max-height:475px){.brand,footer p,.id small{display:none}header{grid-template-columns:auto 1fr}
+      .buttons{grid-column:auto;grid-row:auto}.buttons button{flex:1;padding:3px 8px}
+      header,footer{min-height:0;padding-block:5px}.id{top:9px;left:9px;padding:4px 9px}}
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 26 26" fill="currentColor"><path d="M2 3h8v8H2zm0 12h8v8H2zM16 9h8v8h-8z"/><path d="m8 7 11 6-11 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+        叙图 <span>背景试用</span>
+      </div>
+      <div class="buttons" role="group" aria-label="预览方式">
+        <button data-view="pair" aria-pressed="true">同步对比</button>
+        <button data-view="silk">丝绸</button>
+        <button data-view="ink">水墨</button>
+        <button data-view="lake">山湖</button>
+      </div>
+      <div class="options">
+        <select aria-label="主题" id="palette">
+          <option value="pine">松间</option><option value="night">夜航</option><option value="prism">折光</option><option value="paper">彩印</option>
+        </select>
+        <button id="cards" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="7" height="11" rx="1.5"/><rect x="12" y="7" width="7" height="10" rx="1.5"/><path d="M8 8c3 0 1 4 4 4"/></svg>示例卡片</button>
+      </div>
+    </header>
+    <main tabindex="0" aria-label="交互背景。拖动平移，滚轮缩放，双击复位。键盘可用方向键、加号、减号和数字零。"></main>
+    <template>
+      <section>
+        <div class="scene-art" aria-hidden="true"></div>
+        <div class="map" aria-hidden="true">
+          <article class="card project"><b>项目起点</b><strong>山野手册</strong><small>1 段会话</small></article>
+          <article class="card session"><b>01　Codex</b><strong>林间步道导览</strong><small>1 个直接来源</small></article>
+          <svg width="1" height="1"><path d="M-29 -43 C18 -43 -18 43 29 43"/><circle cx="-29" cy="-43" r="5"/><circle cx="29" cy="43" r="5"/></svg>
+        </div>
+        <span class="id"><b></b><small></small></span>
+        <i class="pointer" hidden></i>
+      </section>
+    </template>
+    <footer>
+      <p id="tip" role="status">划过两边看回流 · 拖动平移 · 滚轮缩放</p>
+      <label>跟随幅度<input type="range" min="0" max="100" value="75" aria-label="跟随幅度" /><output>75%</output></label>
+      <div class="tools">
+        <button id="pause" aria-pressed="false">暂停</button>
+        <button id="reset"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 6H1.8V2.8M2 6a8 8 0 1 1 .2 8"/></svg>复位</button>
+      </div>
+    </footer>
+    <script>const images = /* IMAGES */ {}; /* SCRIPT */</script>
+  </body>
+</html>

@@ -52,7 +52,9 @@ def pack(destination, node_zip):
     if len(assets) != 2:
         raise ValueError('Build the web client first.')
     for file in ['index.html', 'mark.svg', 'third-party-licenses.txt', 'themes/pine.png',
-                 'themes/night.png', 'themes/prism.png', *assets]:
+                 'themes/night.png', 'themes/prism.png', 'themes/lake-day.png',
+                 'themes/lake-night.png', *[f'themes/{kind}-{theme}.webp'
+                   for kind in ('silk', 'ink') for theme in ('night', 'pine', 'prism', 'paper')], *assets]:
         copy(res / 'dist', file, ROOT / 'dist' / file)
 
     if digest(node_zip) != NODE_SHA:

@@ -2,12 +2,23 @@ export const themes = ['pine', 'night', 'prism', 'paper'] as const
 export type Theme = (typeof themes)[number]
 export type ThemeMode = 'system' | Theme | 'classic'
 export const labels = { pine: '松间', night: '夜航', prism: '折光', paper: '彩印' }
+export const defaultFollow = 75
 export const levels = ['关闭', '轻柔', '标准', '生动'] as const
-export const backgrounds = { vista: '轻景', dots: '点阵', original: '原画' }
+export const materials = { silk: '丝绸', ink: '水墨' }
+export type Material = keyof typeof materials
+export const backgrounds = {
+  fluid: '流体',
+  lake: '山湖',
+  vista: '轻景',
+  dots: '点阵',
+  original: '原画',
+}
 export type BackdropStyle = keyof typeof backgrounds
 export interface Settings {
   mode: ThemeMode
   backdrop: BackdropStyle
+  material: Material
+  follow: number
   strength: number
   pointer: boolean
   opacity: number
@@ -25,7 +36,12 @@ export function normalize(raw: unknown, fallback: ThemeMode = 'system'): Setting
   const p = raw && typeof raw === 'object' ? (raw as Partial<Settings>) : {}
   return {
     mode: p.mode && ['system', 'classic', ...themes].includes(p.mode) ? p.mode : fallback,
-    backdrop: p.backdrop === 'dots' || p.backdrop === 'original' ? p.backdrop : 'vista',
+    backdrop:
+      typeof p.backdrop === 'string' && Object.hasOwn(backgrounds, p.backdrop)
+        ? p.backdrop
+        : 'fluid',
+    material: p.material === 'ink' ? 'ink' : 'silk',
+    follow: range(p.follow, 100, defaultFollow),
     strength: range(p.strength, 3, 1),
     pointer: p.pointer !== false,
     opacity: range(p.opacity, 100, 100),

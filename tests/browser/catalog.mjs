@@ -59,13 +59,14 @@ async function serve(req, res) {
   if (req.method === 'GET') {
     if (path === '/api/status') return send({ name: 'threadmap', codex: true })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    assert(/^(?:index\.html|mark\.svg|themes\/(?:pine|night|prism)\.png|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file))
+    assert(/^(?:index\.html|mark\.svg|themes\/(?:(?:pine|night|prism|lake-(?:day|night))\.png|(?:ink|silk)-(?:pine|night|prism|paper)\.webp)|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file))
     const types = {
       html: 'text/html; charset=utf-8',
       js: 'text/javascript',
       css: 'text/css',
       svg: 'image/svg+xml',
       png: 'image/png',
+      webp: 'image/webp',
       woff2: 'font/woff2',
     }
     const content = await readFile(new URL(file, dist))

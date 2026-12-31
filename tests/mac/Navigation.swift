@@ -179,7 +179,7 @@ struct Navigation {
                     func expectTheme(_ expected: String) async {
                         let check = """
                             document.querySelector('.app')?.dataset.theme === '\(expected)'
-                              && document.querySelectorAll('.scene-light').length === 1
+                              && document.querySelectorAll('.scene-surface, .scene-light').length === 1
                               && !!document.querySelector('[data-codex-current]')
                             """
                         for _ in 0..<25 {
@@ -204,14 +204,18 @@ struct Navigation {
                     await expectTheme("paper")
                     _ = try? await web.evaluateJavaScript("document.querySelector('.look-check').click()")
                     await expectTheme("pine")
-                    await expectBackground("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'")
-                    _ = try? await web.evaluateJavaScript("document.querySelectorAll('.look-scenes button')[1].click()")
+                    await expectBackground("document.querySelector('.scene')?.dataset.material==='silk'")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('[data-material-choice=ink]').click()")
+                    await expectBackground("!!document.querySelector('.scene[data-material=ink] .scene-surface')")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('[data-backdrop-choice=lake]').click()")
+                    await expectBackground("!!document.querySelector('.scene[data-material=lake] .scene-surface')")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('[data-backdrop-choice=dots]').click()")
                     await expectBackground("document.querySelector('.scene')?.dataset.backdrop==='dots'")
-                    _ = try? await web.evaluateJavaScript("document.querySelectorAll('.look-scenes button')[2].click()")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('[data-backdrop-choice=original]').click()")
                     await expectBackground("getComputedStyle(document.querySelector('.scene-art')).backgroundImage.includes('pine.png')")
-                    _ = try? await web.evaluateJavaScript("document.querySelector('.look-scenes button').click()")
+                    _ = try? await web.evaluateJavaScript("document.querySelector('[data-backdrop-choice=vista]').click()")
                     await expectBackground("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'")
-                    print("PASS WebKit illustrated canvas, dots and original artwork")
+                    print("PASS WebKit silk, ink, lake, illustrated canvas, dots and original artwork")
                     _ = try? await web.evaluateJavaScript("""
                         (()=>{
                           const canvas=document.createElement('canvas')

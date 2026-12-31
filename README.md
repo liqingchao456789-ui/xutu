@@ -2,11 +2,11 @@
 
 把同一批 Codex 会话铺在一张画布上。单击卡片看来源，双击已关联的卡片回到 Codex 原会话。选择要共享的会话和记忆。启用「连线继承」后，在 Codex 原会话里直接提问即可引用它们。
 
-**[下载 Windows 安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.17.0-beta.1/Xutu-Setup-Windows-x64.exe)**  ·  [Windows 免安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.17.0-beta.1/xutu-codex-windows-x64.zip)  ·  [下载 Mac 版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.17.0-beta.1/xutu-codex-mac.zip)
+**[下载 Windows 安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.18.0-beta.1/Xutu-Setup-Windows-x64.exe)**  ·  [Windows 免安装版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.18.0-beta.1/xutu-codex-windows-x64.zip)  ·  [下载 Mac 版](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.18.0-beta.1/xutu-codex-mac.zip)
 
-[1.17 测试版说明和 SHA-256](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.17.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/) · [Chrome、本地和 MCP 旧版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.12.0-beta.1)
+[1.18 测试版说明和 SHA-256](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.18.0-beta.1) · [画布操作手册](docs/画布使用说明.md) · [虚构示例](examples/) · [Chrome、本地和 MCP 旧版](https://github.com/liqingchao456789-ui/xutu/releases/tag/v1.12.0-beta.1)
 
-![叙图夜航主题，虚构的工作室改造项目和会话连线](docs/codex-night.png)
+![夜航水墨背景上的工作室改造项目，示例会话均为虚构](docs/codex-ink.png)
 
 ## 开始使用
 
@@ -28,16 +28,20 @@
 
 点画布顶部的主题名。默认**跟随系统**，浅色用松间，深色用夜航。也可以手动点击任意主题固定使用，再次打开「跟随系统」即可恢复自动切换。切换主题会保留画布位置、缩放、当前选择和连线。
 
-在「画布底图」中选一种背景。**轻景**是默认选项，松间和夜航把山林和湖面留在下方，给卡片留出空间。**[点阵](docs/codex-dots.png)** 仅显示细点，适合查看连线密集的项目。**原画**保留之前的主题插画。三种底图都能配合系统明暗切换。
+**[下载离线对比页](https://github.com/liqingchao456789-ui/xutu/releases/download/v1.18.0-beta.1/xutu-backgrounds.html)**，用浏览器打开。鼠标在一侧画个 S，另一侧也会收到同一条轨迹。点击「示例卡片」可查看连线。试用页完全离线，不读取 Codex 数据。
 
-| 松间 · 系统浅色 | 夜航 · 系统深色 |
+打开「画布底图 → 流体」，选择**丝绸**或**水墨**。丝绸的细纹会顺着鼠标弯曲，再慢慢舒展。水墨的回卷更明显，划过后会留下一道逐渐散开的墨迹。新安装默认使用丝绸，升级时保留已经选定的底图。
+
+| 松间 · 丝绸 | 夜航 · 水墨 |
 | --- | --- |
-| ![松间主题](docs/codex-pine.png) | ![夜航主题设置](docs/codex-appearance.png) |
-| **折光** | **彩印** |
-| ![折光主题](docs/codex-prism.png) | ![彩印主题](docs/codex-paper.png) |
+| ![日间丝绸](docs/codex-silk.png) | ![夜间水墨](docs/codex-ink.png) |
+| **山湖** | **主题与背景** |
+| ![山湖与水面](docs/codex-lake.png) | ![流体质感和跟随幅度](docs/codex-appearance.png) |
 
-- **背景动效**可选关闭、轻柔、标准或生动。选「轻景」，在松间的湖面划过能看到水纹，在夜航的天空移动能看到星光。拖动画布或缩放时会暂停鼠标特效，远山和水面保持原位。可以单独关闭鼠标交互。
-- **自定义背景**可选择本机图片、动图或视频。文件上限 256 MiB，解码支持取决于系统。视频静音循环。可调背景浓度和模糊程度，点「恢复默认」切回轻景。
+- **跟随幅度**控制背景移动的上限。默认 75%，平移最多 90 像素，缩放最多 ±7.5%。接近边界时背景逐渐减速，拖动卡片和浏览整张画布不受影响。调到 0 可以固定视角。
+- **鼠标交互**控制划过和点按时的局部反应。可单独关闭。**背景动效**有关闭、轻柔、标准、生动四档，系统或应用的「减少动效」优先。
+- **山湖**使用日夜风景图，光影和水波随湖面变化。还可以选择[轻景](docs/codex-pine.png)、[点阵](docs/codex-dots.png)或「原画」。设备无法开启 WebGL 2 时，流体使用低分辨率互动模式，山湖保留静态图片和视角跟随。
+- **自定义背景**可选择本机图片、动图或视频。文件上限 256 MiB，解码支持取决于系统。视频静音循环。可调背景浓度和模糊程度，点「恢复默认」切回流体丝绸。
 - 自定义文件仅保存到当前设备的叙图数据中，不会发给 Codex 或打进备份。要删除本机副本，点「更换本机图片或视频」旁的垃圾桶。不会删除你的原文件。
 
 ## 选一个入口
@@ -232,7 +236,7 @@ npm start
 
 - 本地应用在 `dist/`，扩展在 `dist-extension/`，内嵌画布在 `plugin/widget.html`。用 `npm run dev` 启动前端开发环境，模型服务由 `npm start` 提供。
 - 源码模式用 `npm run helper` 启动助手。会话选择见 `src/Sources.tsx`、`src/TabPicker.tsx` 和 `codex-library.mjs`，块内问答与同步见 `src/model.ts`、`src/nativeThreads.ts` 和 `server.mjs`。可从 `src/utils/importChats.ts` 查看导入规则，`src/ImportPanel.tsx` 查看选择与更新逻辑，`src/Handoff.tsx` 查看带回内容的预览，`src/host.ts` 和 `plugin/` 查看宿主适配。
-- 主题、鼠标交互和自定义媒体在 `src/appearance/`。用 `node tests/browser/themes.mjs` 检查跟随系统、手动切换、媒体保存与页面切换。设置 `XUTU_TEST_MP4` 为本地 MP4 文件路径还可测试静音播放和暂停。
+- 主题和自定义媒体在 `src/appearance/`。`camera.ts` 处理跟随上限，`flow.ts` 处理流场和颜料，`shaders/` 定义质感。运行 `npm run preview:backgrounds` 可生成 `release/xutu-backgrounds.html`。开发时可用 `node tests/browser/themes.mjs` 测试 Chrome，追加 `--webkit` 测试 WebKit。设置 `XUTU_TEST_MP4` 为本地 MP4 文件路径还可测试静音播放和暂停。
 - Windows 版使用 .NET Framework 4.8 和 WebView2。安装 Node.js 24、Python 3、.NET SDK 10 和 Inno Setup 6 后，在项目根目录运行 `pwsh -File windows/build.ps1`，生成安装程序和便携 ZIP。只构建便携版可省去 Inno Setup 并加 `-SkipInstaller`。使用 `-SkipInstaller -Smoke` 可在临时窗口检查启动和主题，不读用户会话。[Windows 打包流程](.github/workflows/windows.yml) 另在一次性环境验证安装、卸载和原生 CLI 互通。
 - Mac 窗口入口位于 `mac/`，需 Apple Command Line Tools。在 Apple 芯片 Mac 上运行 `npm run build:mac`，会执行窗口规则测试、构建并验证 `dist-mac/叙图画布.app`。打包时用 `ditto --norsrc --noextattr -c -k --keepParent dist-mac/叙图画布.app xutu-codex-mac.zip`。目录发现与增量更新见 `src/catalog.ts` 和 `src/utils/catalogGraph.ts`。
 - 已构建网页和扩展后，运行 `python3 scripts/package.py` 生成 `release/` 下的三个 ZIP 包。源码可直接通过 GitHub 的 **Code → Download ZIP** 下载。

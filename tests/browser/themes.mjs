@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { chromium, webkit } from 'playwright-core'
 import { createThreadmapServer } from '../../server.mjs'
 
 const output = process.env.XUTU_THEME_OUT || (await mkdtemp(join(tmpdir(), 'xutu-looks-')))
@@ -25,11 +25,14 @@ await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
 let browser, page
 try {
-  browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM,
-    headless: true,
-    args: ['--disable-background-networking'],
-  })
+  const useWebkit = process.argv.includes('--webkit')
+  browser = useWebkit
+    ? await webkit.launch({ headless: true })
+    : await chromium.launch({
+        executablePath: process.env.CHROMIUM,
+        headless: true,
+        args: ['--disable-background-networking'],
+      })
   const context = await browser.newContext({
     locale: 'zh-CN',
     colorScheme: 'light',
@@ -83,9 +86,36 @@ try {
       return url
     }
     window.bridgeCalls = []
-    window.chrome.webview = { postMessage: (s) => window.bridgeCalls.push(s) }
+    const bridge = { postMessage: (s) => window.bridgeCalls.push(s) }
+    if (window.chrome) window.chrome.webview = bridge
+    else window.webkit = { messageHandlers: { xutu: bridge } }
     window.renderCount = 0
     window.cameraWrites = 0
+    window.materialFrames = 0
+    window.wakes = 0
+    const proto = WebGL2RenderingContext.prototype
+    const draw = proto.drawArrays,
+      upload = proto.texSubImage2D
+    const uniform = proto.getUniformLocation,
+      set = proto.uniform3f
+    const cameras = new WeakSet()
+    proto.drawArrays = function (...args) {
+      if (this.canvas.classList.contains('scene-surface')) window.materialFrames++
+      return draw.apply(this, args)
+    }
+    proto.texSubImage2D = function (...args) {
+      if (this.canvas.classList.contains('scene-surface')) window.wakes++
+      return upload.apply(this, args)
+    }
+    proto.getUniformLocation = function (program, name) {
+      const location = uniform.call(this, program, name)
+      if (location && name === 'camera') cameras.add(location)
+      return location
+    }
+    proto.uniform3f = function (location, ...args) {
+      if (cameras.has(location)) window.materialCamera = args
+      return set.call(this, location, ...args)
+    }
     const store = Storage.prototype.setItem
     Storage.prototype.setItem = function (key, value) {
       if (this === sessionStorage && key.startsWith('xutu.camera.')) window.cameraWrites++
@@ -162,6 +192,137 @@ try {
   await page.goto(origin + '/?codex=1&overlay=1')
   await enter()
   await theme('pine')
+  const live = (kind) =>
+    el('.scene[data-material="' + kind + '"] .scene-art[data-renderer="webgl"] canvas').waitFor()
+  const activeFrames = () => page.evaluate(() => window.materialFrames)
+  const cameraPose = () => page.evaluate(() => window.materialCamera)
+  const stillFrame = async () => {
+    await wait(150)
+    const before = await activeFrames()
+    await wait(170)
+    assert.equal(await activeFrames(), before)
+  }
+  const dragSheet = async (from, to) => {
+    const area = await el('.mapBox').boundingBox()
+    await page.mouse.move(area.x + area.width * from, area.y + area.height * 0.56)
+    await page.mouse.down()
+    await page.mouse.move(area.x + area.width * to, area.y + area.height * 0.56, { steps: 14 })
+    await page.mouse.up()
+    await wait(330)
+  }
+  await live('silk')
+  assert.equal(await el('.scene .air,.scene-light').count(), 0)
+  await shot('silk')
+  const canLose = await el('.scene-surface').evaluate((canvas) => {
+    const ext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+    if (!ext) return false
+    window.restore = () => ext.restoreContext()
+    ext.loseContext()
+    return true
+  })
+  if (canLose) {
+    await el('[data-renderer=still] .scene-poster').waitFor()
+    await wait(180)
+    await page.evaluate(() => window.restore())
+    await live('silk')
+    console.log('PASS WebGL context loss and recovery')
+  }
+  await trigger.click()
+  await shot('fluid-menu')
+  const travel = role('跟随幅度', 'slider')
+  assert.equal(await travel.inputValue(), '75')
+  await role('水墨').click()
+  await live('ink')
+  await page.keyboard.press('Escape')
+  await shot('ink')
+  const region = await el('.mapBox').boundingBox()
+  const side = (n) =>
+    page.mouse.move(region.x + region.width * n, region.y + region.height * 0.45, { steps: 9 })
+  await side(0.78)
+  const initialWakes = await page.evaluate(() => window.wakes)
+  await side(0.94)
+  await page.waitForFunction((n) => window.wakes > n, initialWakes)
+  await trigger.click()
+  await toggle('鼠标交互').click()
+  await page.keyboard.press('Escape')
+  assert.equal(await el('.scene[data-pointer]').count(), 0)
+  await dragSheet(0.76, 0.93)
+  const [panX, panY, scale] = await cameraPose()
+  assert(
+    panX > 0.009 && panX <= 0.06 && Math.abs(panY) < 0.004 && scale === 1,
+    JSON.stringify([panX, panY, scale]),
+  )
+  await page.getByTitle('缩小', { exact: true }).click()
+  await wait(500)
+  const zoom = (await cameraPose())[2]
+  assert(
+    zoom < 1 && zoom >= 0.925,
+    'zoom follows the actual viewport with the pointer disabled: ' + zoom,
+  )
+  await trigger.click()
+  await travel.focus()
+  await page.keyboard.press('Home')
+  await page.waitForFunction(() => window.materialCamera.join(',') === '0,0,1')
+  await page.keyboard.press('Escape')
+  await dragSheet(0.79, 0.94)
+  assert.deepEqual(await cameraPose(), [0, 0, 1])
+  await trigger.click()
+  await toggle('鼠标交互').click()
+  await travel.focus()
+  await page.keyboard.press('End')
+  await el('.look-levels button').first().click()
+  await stillFrame()
+  await role('轻柔').click()
+  const countBefore = await activeFrames()
+  await page.waitForFunction((n) => window.materialFrames > n + 1, countBefore)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await el('.scene[data-paused]').waitFor()
+  await stillFrame()
+  assert(await travel.isDisabled())
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await el('.scene:not([data-paused])').waitFor()
+  await page.reload()
+  await enter()
+  await live('ink')
+  await trigger.click()
+  assert.equal(await travel.inputValue(), '100')
+  await page.keyboard.press('Escape')
+  console.log(
+    'PASS upload of pointer wake, pan, bounded zoom, independent switches, pause, resume, persisted travel',
+  )
+  await page.evaluate(() => {
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith('xutu.camera.')) sessionStorage.removeItem(key)
+    const name = 'xutu.codex.appearance.v1'
+    localStorage.setItem(
+      name,
+      JSON.stringify({ ...JSON.parse(localStorage.getItem(name)), follow: 75 }),
+    )
+  })
+  await page.reload()
+  await enter()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await theme('night')
+  await live('ink')
+  await shot('ink-night')
+  await trigger.click()
+  await role('丝绸').click()
+  await live('silk')
+  await page.keyboard.press('Escape')
+  await shot('silk-night')
+  await trigger.click()
+  await role('山湖').click()
+  await live('lake')
+  await page.keyboard.press('Escape')
+  await shot('lake-night')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await theme('pine')
+  await live('lake')
+  await shot('lake-day')
+  await trigger.click()
+  await role('轻景').click()
+  await page.keyboard.press('Escape')
+  console.log('PASS silk, ink, live palettes, lake and material persistence')
   await resume()
   const camera = () => el('.react-flow__viewport').evaluate((e) => e.style.transform)
   const baseline = await camera()
@@ -304,7 +465,7 @@ try {
   await toggle('使用本机图片').click()
   await el('.scene-art img').waitFor()
   await page.getByTitle('恢复默认背景').click()
-  await el('.scene .vista-art[data-paint="night"]').waitFor()
+  await live('silk')
   assert.equal(await el('.scene-art img').count(), 0)
   await toggle('使用本机图片').click()
   await el('.scene-art img').waitFor()

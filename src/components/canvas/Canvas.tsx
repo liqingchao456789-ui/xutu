@@ -406,6 +406,17 @@ function Wire(props: EdgeProps<TopicEdge>) {
   const mark = active ? 'hot' : muted ? 'quiet' : cross ? 'cross' : 'regular'
   return (
     <>
+      {themed && (
+        <path
+          d={path}
+          className="wire-underlay"
+          fill="none"
+          strokeWidth={active || cross ? 5.1 : 4.3}
+          strokeDasharray={muted ? '5 5' : undefined}
+          pointerEvents="none"
+          aria-hidden="true"
+        />
+      )}
       <BaseEdge
         path={path}
         id={props.id}

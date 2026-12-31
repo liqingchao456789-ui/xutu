@@ -4,7 +4,9 @@ import { normalize, resolveTheme, themes, mediaKind } from '../../appearance/set
 test('new installs follow the OS and manual modes remain fixed', () => {
   expect(normalize(null)).toEqual({
     mode: 'system',
-    backdrop: 'vista',
+    backdrop: 'fluid',
+    material: 'silk',
+    follow: 75,
     strength: 1,
     pointer: true,
     custom: false,
@@ -22,6 +24,8 @@ test('malformed preferences cannot set CSS, activate a file, or change appearanc
     normalize({
       mode: 'constructor',
       backdrop: 'constructor',
+      material: 'prototype',
+      follow: Number.POSITIVE_INFINITY,
       strength: Number.NaN,
       opacity: -3,
       blur: 49,
@@ -30,7 +34,9 @@ test('malformed preferences cannot set CSS, activate a file, or change appearanc
     }),
   ).toEqual({
     mode: 'system',
-    backdrop: 'vista',
+    backdrop: 'fluid',
+    material: 'silk',
+    follow: 75,
     strength: 1,
     opacity: 0,
     blur: 24,
@@ -38,8 +44,14 @@ test('malformed preferences cannot set CSS, activate a file, or change appearanc
     pointer: false,
   })
   expect(normalize({ strength: 0, custom: true }).strength).toBe(0)
-  expect(normalize({ mode: 'night', opacity: 68, pointer: false }).backdrop).toBe('vista')
-  for (const backdrop of ['dots', 'original', 'vista'])
+  expect(normalize({ mode: 'night', opacity: 68, pointer: false }).backdrop).toBe('fluid')
+  expect(normalize({ backdrop: 'fluid', material: 'ink', follow: 130 })).toMatchObject({
+    material: 'ink',
+    follow: 100,
+  })
+  expect(normalize({ follow: -12 }).follow).toBe(0)
+  expect(normalize({ follow: 0 }).follow).toBe(0)
+  for (const backdrop of ['dots', 'original', 'vista', 'fluid', 'lake'])
     expect(normalize({ backdrop }).backdrop).toBe(backdrop)
   expect(mediaKind('text/html')).toBeUndefined()
   expect(mediaKind('image/svg+xml')).toBeUndefined()

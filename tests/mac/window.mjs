@@ -44,7 +44,7 @@ const server = createServer(async (req, res) => {
   const file = path === '/' ? 'index.html' : path.slice(1)
   if (
     req.method === 'GET' &&
-    /^(?:index\.html|mark\.svg|themes\/(?:pine|night|prism)\.png|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)
+    /^(?:index\.html|mark\.svg|themes\/(?:(?:pine|night|prism|lake-(?:day|night))\.png|(?:ink|silk)-(?:pine|night|prism|paper)\.webp)|assets\/[\w.-]+\.(?:js|css|woff2|svg|png))$/.test(file)
   ) {
     const type = {
       html: 'text/html; charset=utf-8',
@@ -53,6 +53,7 @@ const server = createServer(async (req, res) => {
       svg: 'image/svg+xml',
       woff2: 'font/woff2',
       png: 'image/png',
+      webp: 'image/webp',
     }[file.split('.').at(-1)]
     const body = await readFile(new URL(file, dist))
     return res

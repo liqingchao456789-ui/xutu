@@ -1,0 +1,95 @@
+.scene[data-material] .scene-art {
+  background: var(--plane);
+}
+.scene-art .scene-poster,
+.scene-art .scene-surface {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.scene-art .scene-surface {
+  object-fit: fill;
+}
+
+.look-art.art-prism[data-backdrop='lake'] {
+  filter: hue-rotate(25deg) saturate(0.78);
+}
+.look-art.art-paper[data-backdrop='lake'] {
+  filter: sepia(0.55) saturate(0.67);
+}
+
+header .look-menu .look-panel {
+  width: min(368px, calc(100vw - 16px));
+}
+header .look-panel .look-row :is(.look-scenes, .look-materials) {
+  flex: 0 1 236px;
+  min-width: 0;
+}
+header .look-panel .look-row .look-scenes button {
+  flex: 1 1 0;
+  padding-inline: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.look-materials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+header .look-panel .look-row .look-materials button {
+  position: relative;
+  justify-content: flex-start;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 4px;
+  min-height: 34px;
+  font-size: 12px;
+}
+header .look-panel .look-materials button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--hover);
+}
+.look-materials i {
+  flex: 0 0 38%;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--plane) center/cover;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+header .look-panel .look-materials button svg {
+  margin-left: auto;
+  margin-right: 3px;
+  flex-shrink: 0;
+}
+header .look-panel .look-travel {
+  padding-block: 1px 4px;
+}
+header .look-panel .look-travel small {
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 365px) {
+  header .look-panel .look-materials button svg {
+    display: none;
+  }
+  header .look-panel .look-row .look-scenes button {
+    font-size: 11.5px;
+  }
+}
+
+/* A single narrow SVG under-stroke stays sharp over both ink and foliage,
+   with no per-edge blur or extra hit area. */
+.wire-underlay {
+  display: none;
+}
+.mapBox:not(.distant) .scene[data-material] ~ .react-flow .wire-underlay {
+  display: block;
+  stroke: var(--wire-halo);
+  opacity: 0.68;
+}
+.mapBox:not(.distant) .scene[data-material='lake'] ~ .react-flow .wire-underlay {
+  opacity: 0.95;
+}

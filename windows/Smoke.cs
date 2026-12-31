@@ -42,7 +42,7 @@ namespace Xutu
                 await Expect("document.querySelector('.native-back')?.dataset.visit==='"+visit+"'");
                 Browser.Profile.PreferredColorScheme=CoreWebView2PreferredColorScheme.Light;
                 await Expect("document.querySelector('.app')?.dataset.theme==='pine'");
-                await Expect("document.querySelector('.scene-light')?.width>300");
+                await Expect("document.querySelector('.scene-surface')?.width>300 || !!document.querySelector('.scene-art[data-renderer=still] .scene-poster')");
                 Browser.Profile.PreferredColorScheme=CoreWebView2PreferredColorScheme.Dark;
                 await Expect("document.querySelector('.app').dataset.theme==='night'");
                 await Browser.ExecuteScriptAsync("document.querySelector('.look-menu>button').click()");
@@ -56,13 +56,17 @@ namespace Xutu
                 await Expect("document.querySelector('.app').dataset.theme==='paper'");
                 await Browser.ExecuteScriptAsync("document.querySelector('.look-check').click()");
                 await Expect("document.querySelector('.app').dataset.theme==='pine'");
-                await Expect("document.querySelectorAll('.scene-light').length===1");
-                await Expect("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'");
-                await Browser.ExecuteScriptAsync("document.querySelectorAll('.look-scenes button')[1].click()");
+                await Expect("document.querySelectorAll('.scene-surface, .scene-light').length===1");
+                await Expect("document.querySelector('.scene')?.dataset.material==='silk'");
+                await Browser.ExecuteScriptAsync("document.querySelector('[data-material-choice=ink]').click()");
+                await Expect("document.querySelector('.scene[data-material=ink] .scene-surface')");
+                await Browser.ExecuteScriptAsync("document.querySelector('[data-backdrop-choice=lake]').click()");
+                await Expect("document.querySelector('.scene[data-material=lake] .scene-surface')");
+                await Browser.ExecuteScriptAsync("document.querySelector('[data-backdrop-choice=dots]').click()");
                 await Expect("document.querySelector('.scene')?.dataset.backdrop==='dots'");
-                await Browser.ExecuteScriptAsync("document.querySelectorAll('.look-scenes button')[2].click()");
+                await Browser.ExecuteScriptAsync("document.querySelector('[data-backdrop-choice=original]').click()");
                 await Expect("getComputedStyle(document.querySelector('.scene-art')).backgroundImage.includes('pine.png')");
-                await Browser.ExecuteScriptAsync("document.querySelector('.look-scenes button').click()");
+                await Browser.ExecuteScriptAsync("document.querySelector('[data-backdrop-choice=vista]').click()");
                 await Expect("document.querySelector('.scene .vista-art')?.dataset.paint==='pine'");
                 await Browser.ExecuteScriptAsync(@"(()=>{
                     const canvas=document.createElement('canvas');
